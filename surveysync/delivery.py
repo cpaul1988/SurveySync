@@ -83,8 +83,8 @@ def export_points(project: SurveyProject, profile_id: str) -> dict:
     if profile_id not in profiles: raise ValueError("Export profile was not found.")
     profile = profiles[profile_id]; points = _points(project)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    folder = project.paths.exports / "Profiles" / f"{safe_name(profile['name'])}_{stamp}"
-    folder.mkdir(parents=True, exist_ok=True)
+    folder = project.paths.exports / "Profiles" / f"{safe_name(profile['name'])}_{stamp}_{uuid4().hex}"
+    folder.mkdir(parents=True, exist_ok=False)
     precision = int(profile.get("precision", 4)); files = []
     if "csv" in profile["formats"]:
         path = folder / "points.csv"
@@ -94,10 +94,11 @@ def export_points(project: SurveyProject, profile_id: str) -> dict:
         files.append(path)
     if "pnezd" in profile["formats"]:
         path = folder / "points.pnezd"
-        with path.open("w", encoding="utf-8") as fh:
+        with path.open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
             for p in points:
                 n = "" if p["northing"] is None else f"{p['northing']:.{precision}f}"; e = "" if p["easting"] is None else f"{p['easting']:.{precision}f}"; z = "" if p["elevation"] is None else f"{p['elevation']:.{precision}f}"
-                fh.write(f"{p['point_id']},{n},{e},{z},{p.get('description','')}\n")
+                writer.writerow([p["point_id"], n, e, z, p.get("description", "")])
         files.append(path)
     if "geojson" in profile["formats"]:
         path = folder / "points.geojson"
@@ -121,7 +122,7 @@ def build_deliverable_package(project: SurveyProject, *, profile_id: str = "clie
     run = export_points(project, profile_id)
     profile = run["profile"]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    package_name = f"{safe_name(project.manifest.get('name','Project'))}_{stamp}_Deliverables.zip"
+    package_name = f"{safe_name(project.manifest.get('name','Project'))}_{stamp}_{uuid4().hex}_Deliverables.zip"
     package_path = project.paths.exports / package_name
     candidates = [Path(x) for x in run["files"]]
     if profile.get("include_reports") and project.paths.reports.exists():
@@ -149,10 +150,15 @@ def build_deliverable_package(project: SurveyProject, *, profile_id: str = "clie
             "scope": "Project audit state immediately before deliverable package creation",
         },
     }
-    with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    # Keep names unique even on case-insensitive Windows extraction.
+    used_names = set()
+    with zipfile.ZipFile(package_path, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for p in unique:
             digest = sha256_file(p)
             arc = f"Files/{p.name}"
+            while arc.casefold() in used_names:
+                arc = f"Files/{p.stem}_{uuid4().hex}{p.suffix}"
+            used_names.add(arc.casefold())
             zf.write(p, arc)
             manifest["files"].append({"name": p.name, "archive_path": arc, "sha256": digest, "size_bytes": p.stat().st_size})
         zf.writestr("SurveySync_Manifest.json", json.dumps(manifest, indent=2, sort_keys=True))
