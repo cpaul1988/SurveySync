@@ -1,0 +1,61 @@
+name: SurveySync P0 dependency candidate
+on:
+  push:
+    branches: [ops/dependency-lock-recovery-20261204]
+    paths:
+      - '.github/workflows/p0-dependency-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve-and-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install hash-pinned resolver
+        shell: bash
+        run: |
+          printf '%s\n' 'uv==0.13.4 --hash=sha256:05e4332791b4d55b6dde8695b7fa6079b26991519f44760887c5dfbd5ca4fe53' > "$RUNNER_TEMP/resolver.txt"
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r "$RUNNER_TEMP/resolver.txt"
+          uv --version
+      - name: Resolve narrowly scoped security upgrades
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for path, old, new in [
+              ("requirements.in", "Pillow>=11,<13", "Pillow>=13,<14"),
+              ("requirements-dev.in", "uv==0.12.18", "uv==0.13.4"),
+          ]:
+              p = Path(path)
+              s = p.read_text()
+              if s.count(old) != 1:
+                  raise SystemExit(f"Unexpected dependency input: {path}")
+              p.write_text(s.replace(old, new), encoding="utf-8")
+          PY
+          uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes --upgrade-package 'pillow==13.0.0' --upgrade-package 'certifi==2026.10.18' -o requirements.lock
+          uv pip compile requirements-dev.in -c requirements.lock --universal --python-version 3.12 --generate-hashes --upgrade-package 'filelock==4.2.1' --upgrade-package 'msgpack==1.2.3' --upgrade-package 'uv==0.13.4' -o requirements-dev.lock
+          uv pip compile requirements-windows-ai.in -c requirements.lock --universal --python-version 3.12 --generate-hashes -o requirements-windows-ai.lock
+          mkdir -p "$RUNNER_TEMP/dependency-candidate"
+          cp requirements.in requirements-dev.in requirements.lock requirements-dev.lock requirements-windows-ai.lock "$RUNNER_TEMP/dependency-candidate/"
+          git diff -- requirements.in requirements-dev.in requirements.lock requirements-dev.lock requirements-windows-ai.lock > "$RUNNER_TEMP/dependency-candidate/lock.patch"
+          sha256sum "$RUNNER_TEMP"/dependency-candidate/*
+          cat "$RUNNER_TEMP/dependency-candidate/lock.patch"
+      - name: Install candidate dev lock and audit all platform pins
+        shell: bash
+        run: |
+          python -m pip install --require-hashes -r requirements-dev.lock
+          python scripts/audit_locks.py
+      - name: Retain candidate files for independent review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-lock-candidate
+          path: ${{ runner.temp }}/dependency-candidate/
+          if-no-files-found: warn

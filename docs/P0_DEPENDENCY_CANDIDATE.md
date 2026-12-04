@@ -1,0 +1,3 @@
+# Dependency lock recovery (unreleased experiment)
+
+Read-only candidate generation for the November 30 dependency audit. The official PyPI uv 0.13.4 manylinux x86-64 wheel hash is pinned in the workflow (https://pypi.org/project/uv/0.13.4/). Target the audit's five reported fixes, including a deliberate Pillow major-version change. The resolver reuses existing locks and produces an inspectable patch and all-platform audit. No lockfile is changed in Git, no artifact is promoted, and no release gate is bypassed. Inspect actual resolver changes, dependency metadata, audit results, and full Windows acceptance before committing the generated patch to the stabilization branch. This branch-specific workflow is a temporary diagnostic tool; do not merge it into production as-is.
