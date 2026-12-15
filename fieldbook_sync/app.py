@@ -4350,6 +4350,9 @@ from .batch_workers import (
 from surveysync.router import router as surveysync_router
 app.include_router(surveysync_router)
 
+from .cloud_review import build_router as build_cloud_review_router
+app.include_router(build_cloud_review_router(runtime))
+
 from surveysync.fieldbook_session import FieldBookSessionMiddleware
 app.add_middleware(FieldBookSessionMiddleware)
 
