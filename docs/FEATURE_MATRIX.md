@@ -147,3 +147,8 @@ A suspect level setup can issue a crew template, stage complete three-wire retur
 FBR-0018: shared FieldBook navigation/theme, canonical identity and storage verification, persistent module content, stale-request rejection and original-workspace feedback retry capture are implemented in the 9.5.3 candidate; Windows acceptance remains a release gate.
 
 See [FieldBook shell integration](FIELDBOOK_SHELL_INTEGRATION.md).
+
+
+## 9.5.4-beta.2 — optional account review
+
+The [ChatGPT review](FIELDBOOK_CHATGPT_PLAN_CONNECTION.md) requires a separate one-page approval. Other field-book readers remain local. Treat OCR matches as page-wide token checks only. They cannot establish which pipe owns a number. Live account, handwritten accuracy and workstation checks remain pending.

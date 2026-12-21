@@ -2,9 +2,15 @@
 (() => {
   const el = id => document.getElementById(id);
   if (!el('continueWithChatGPTBtn')) return;
-  let csrf = '', preview = null, timer = null;
+  let csrf = '', preview = null, timer = null, revision = 0, expires = null, canSignIn = true;
   function invalidate() {
+    ++revision;
+    clearTimeout(expires);
     preview = null;
+    el('chatgptImage').hidden = true;
+    el('chatgptImage').removeAttribute('src');
+    el('chatgptApproval').disabled = true;
+    el('chatgptReviewResult').textContent = '';
     el('chatgptApproval').checked = false;
     el('chatgptReview').disabled = true;
     el('chatgptPreviewText').textContent = '';
@@ -19,7 +25,13 @@
     const status = await call('status');
     csrf = status.csrf;
     el('chatgptPlanNotice').textContent = status.message;
-    el('continueWithChatGPTBtn').disabled = !status.available || status.pending;
+    canSignIn = status.available && !status.pending;
+    el('continueWithChatGPTBtn').disabled = !canSignIn;
+    if (status.pending || !status.connected || el('chatgptAccount').value !== (status.active || '')) {
+      invalidate();
+      el('chatgptModel').replaceChildren();
+      el('chatgptPage').replaceChildren();
+    }
     const select = el('chatgptAccount');
     select.replaceChildren(new Option('Add an account', ''));
     for (const p of status.profiles) select.add(new Option(`${p.label} (${p.id.slice(-8)})`, p.id));
@@ -33,7 +45,7 @@
     el(id).addEventListener('click', async () => {
       el(id).disabled = true;
       try { await fn(); } catch (error) { showError(error); }
-      finally { el(id).disabled = id === 'chatgptReview' ? !preview || !el('chatgptApproval').checked : false; }
+      finally { el(id).disabled = id === 'chatgptReview' ? !preview || !el('chatgptApproval').checked : id === 'continueWithChatGPTBtn' && !canSignIn; }
     });
   }
   action('chatgptRefresh', refresh);
@@ -46,6 +58,8 @@
   });
   el('chatgptAccount').addEventListener('change', async () => {
     invalidate();
+    el('chatgptModel').replaceChildren();
+    el('chatgptPage').replaceChildren();
     if (el('chatgptAccount').value) {
       try { await call('select', {profile_id: el('chatgptAccount').value}); } catch (error) { showError(error); }
     }
@@ -53,14 +67,30 @@
   });
   action('chatgptModels', async () => {
     invalidate();
+    if (!csrf) await refresh();
+    if (!el('chatgptAccount').value) throw new Error('Select or connect an account first.');
+    const current = revision;
     const models = await call('models', {}), pages = await call('pages');
+    if (current !== revision) return;
     el('chatgptModel').replaceChildren(...models.models.map(m => new Option(m.display_name, m.slug)));
     el('chatgptPage').replaceChildren(...pages.pages.map(p => new Option(p.label, p.id)));
   });
   for (const id of ['chatgptModel', 'chatgptPage']) el(id).addEventListener('change', invalidate);
   action('chatgptPreview', async () => {
     invalidate();
-    preview = await call('preview', {model: el('chatgptModel').value, page_id: el('chatgptPage').value});
+    const current = revision, model = el('chatgptModel').value, page_id = el('chatgptPage').value;
+    if (!model || !page_id) throw new Error('Load and select a model and page first.');
+    const prepared = await call('preview', {model, page_id});
+    if (current !== revision || prepared.page_id !== page_id || prepared.model !== model) return;
+    const image = el('chatgptImage');
+    image.src = 'data:image/png;base64,' + prepared.image_png;
+    await image.decode();
+    if (current !== revision) return;
+    image.hidden = false;
+    preview = prepared;
+    el('chatgptApproval').checked = false;
+    el('chatgptApproval').disabled = false;
+    expires = setTimeout(() => { invalidate(); el('chatgptPreviewText').textContent = 'Approval expired. Prepare a new preview.'; }, 300000);
     el('chatgptPreviewText').textContent = `${el('chatgptPage').selectedOptions[0]?.textContent}\n${preview.provider} · ${preview.model} · ${preview.bytes} bytes\n${preview.notice}\nLocal OCR: ${preview.local_ocr_available ? 'available for comparison' : 'unavailable; all results need manual verification'}\n${preview.cached ? 'Matching result cached locally; no new upload needed.' : 'Approval expires in five minutes.'}`;
   });
   el('chatgptApproval').addEventListener('change', () => {
@@ -70,7 +100,8 @@
     if (!preview || !el('chatgptApproval').checked) return;
     const selected = preview;
     invalidate();
+    const current = revision;
     const result = await call('review', {approval_token: selected.approval_token, page_id: selected.page_id, approved: true});
-    el('chatgptReviewResult').textContent = JSON.stringify(result, null, 2);
+    if (current === revision) el('chatgptReviewResult').textContent = JSON.stringify(result, null, 2);
   });
 })();

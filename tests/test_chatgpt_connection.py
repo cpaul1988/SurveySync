@@ -360,7 +360,12 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
     from fieldbook_sync.models import FieldBookPage
 
     path = tmp_path / "page.png"
-    Image.new("RGB", (10, 10), "white").save(path)
+    import base64
+    import io
+
+    exif = Image.Exif()
+    exif[270] = "private job"
+    Image.new("RGB", (10, 10), "white").save(path, exif=exif, icc_profile=b"private profile")
     page = FieldBookPage(
         page_id="page",
         source_name="synthetic",
@@ -398,6 +403,11 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
         )
         assert response.status_code == 200, response.text
         p = response.json()
+        assert response.headers["cache-control"] == "no-store"
+        prepared = base64.b64decode(p["image_png"])
+        assert len(prepared) == p["bytes"]
+        with Image.open(io.BytesIO(prepared)) as png:
+            assert not png.getexif() and "icc_profile" not in png.info
         assert (
             client.post(
                 "/api/chatgpt/review",
@@ -405,6 +415,24 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
                 headers=headers,
             ).status_code
             == 422
+        )
+
+        actual = []
+        monkeypatch.setattr(
+            ReviewService,
+            "_infer",
+            lambda self, model, access, image: actual.append(image) or result(),
+        )
+        approved = {"page_id": "page", "approval_token": p["approval_token"], "approved": True}
+        assert client.post("/api/chatgpt/review", json=approved, headers=headers).status_code == 200
+        assert actual == [prepared]
+        runtime.storage.root = tmp_path / "other"
+        runtime.storage.root.mkdir()
+        assert (
+            client.post(
+                "/api/chatgpt/preview", json={"page_id": "page", "model": "m"}, headers=headers
+            ).status_code
+            == 400
         )
 
 
@@ -465,3 +493,42 @@ def test_transport_disables_proxies_and_redirects(monkeypatch):
     ]:
         with pytest.raises(ConnectionError):
             module.request("POST", url, revocation=True)
+
+
+def test_reauthorization_discards_old_refresh_token(setup_auth, monkeypatch):
+    auth, store, _ = setup_auth
+    connect(auth, monkeypatch)
+    auth.begin("oaiapp_test")
+    pending = auth.pending
+    replacement = tokens()
+    replacement.pop("refresh_token")
+    monkeypatch.setattr(module, "request", lambda *a, **k: Response(replacement))
+    assert auth.complete({"state": pending["state"], "code": "new"}, pending)
+    assert "refresh_token" not in store.data["profiles"]["oaiapp_test"]
+    assert "Connected" in ChatGPTAuth(lambda: store).status()["message"]
+
+
+def test_repeat_preview_supersedes_prior_approval_and_expired_login_falls_back(monkeypatch):
+    service = ReviewService(FakeAuth())
+    first = service.preview("project", "page", b"image", "local", "model")
+    for _ in range(10):
+        last = service.preview("project", "page", b"image", "local", "model")
+    monkeypatch.setattr(service, "_infer", lambda *a: pytest.fail("Unexpected upload"))
+    with pytest.raises(ConnectionError):
+        service.run(first["approval_token"], "project", b"image", True)
+
+    def expired():
+        raise ConnectionError("Sign in again")
+
+    monkeypatch.setattr(service.auth, "credentials", expired)
+    output = service.run(last["approval_token"], "project", b"image", True)
+    assert output["provider"] == "local" and output["local_text"] == "local"
+
+
+def test_uncertainty_and_missing_measurements_are_never_agreement():
+    data = result()
+    data.entries[0].uncertainty = "pipe unclear"
+    assert cross_validate(data, "001A 1.83")["entries"][0]["comparison"] != "agreement"
+    data.entries[0].uncertainty = ""
+    data.entries[0].measurements = []
+    assert cross_validate(data, "001A 1.83")["entries"][0]["comparison"] != "agreement"

@@ -6,11 +6,12 @@ import hashlib
 import json
 import re
 import secrets
+import subprocess
 import threading
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .chatgpt_auth import ChatGPTAuth, ConnectionError, RESOURCE, SAFE_ERRORS, request
@@ -41,6 +42,8 @@ def cross_validate(result, local_text):
         row["comparison"] = (
             "agreement"
             if row["point_id_in_local_ocr"]
+            and entry.measurements
+            and not entry.uncertainty.strip()
             and len(row["measurements_in_local_ocr"]) == len(entry.measurements)
             else "disagreement_or_missing_local_evidence"
         )
@@ -81,6 +84,12 @@ class ReviewService:
             self.pending = {
                 k: v for k, v in self.pending.items() if v["expires"] > time.monotonic()
             }
+            # Re-preparing the same page replaces its previous one-use approval.
+            self.pending = {
+                k: v
+                for k, v in self.pending.items()
+                if (v["project"], v["client"], v["page_id"]) != (project, client, page_id)
+            }
             if len(self.pending) >= 8:
                 raise ConnectionError("Too many pending previews. Wait five minutes.")
             self.pending[token] = dict(
@@ -114,7 +123,10 @@ class ReviewService:
                 raise ConnectionError("Approval expired or project changed. Preview again.")
             if hashlib.sha256(image).hexdigest() != item["digest"]:
                 raise ConnectionError("Page changed. Preview again.")
-            client, access = self.auth.credentials()
+            try:
+                client, access = self.auth.credentials()
+            except SAFE_ERRORS:
+                return self._fallback(item)
             if client != item["client"]:
                 raise ConnectionError("Account changed. Preview again.")
             if item["key"] in self.cache:
@@ -131,13 +143,17 @@ class ReviewService:
                 return output
             except SAFE_ERRORS:
                 # Never include provider exceptions, prompts, bearer tokens or HTTP bodies.
-                return {
-                    "provider": "local",
-                    "local_text": item["local"],
-                    "entries": [],
-                    "review_required": True,
-                    "message": "Cloud review failed or hit a limit. Local OCR retained; no retry or paid fallback.",
-                }
+                return self._fallback(item)
+
+    @staticmethod
+    def _fallback(item):
+        return {
+            "provider": "local",
+            "local_text": item["local"],
+            "entries": [],
+            "review_required": True,
+            "message": "Cloud review failed or hit a limit. Local OCR retained; no retry or paid fallback.",
+        }
 
     def _infer(self, model, access, image):
         payload = {
@@ -181,12 +197,21 @@ class ReviewService:
                 if raw == b"[DONE]":
                     break
                 event = json.loads(raw)
+                if not isinstance(event, dict):
+                    raise ConnectionError("Invalid response event.")
                 kind = event.get("type")
                 if kind in {"error", "response.failed", "response.incomplete"}:
                     raise ConnectionError("Incomplete response.")
                 if kind == "response.output_text.delta":
                     chunks.append(event["delta"])
                 if kind == "response.completed":
+                    details = event.get("response", {})
+                    if (
+                        not isinstance(details, dict)
+                        or details.get("status", "completed") != "completed"
+                        or details.get("error")
+                    ):
+                        raise ConnectionError("Incomplete response.")
                     completed = True
                     break
         if not completed:
@@ -199,7 +224,8 @@ def build_router(runtime):
     service = ReviewService(auth)
     csrf = secrets.token_urlsafe(32)
 
-    def local_ui(req: Request):
+    def local_ui(req: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
         # Reject DNS rebinding and cross-origin web requests; no CORS opt-out.
         if req.url.hostname not in {"127.0.0.1", "localhost", "::1"}:
             raise HTTPException(403, "Local UI required.")
@@ -237,8 +263,9 @@ def build_router(runtime):
 
     @router.post("/select")
     def select(body: Account):
-        safe(lambda: auth.select(body.profile_id))
-        service.pending.clear()
+        with service.lock:
+            safe(lambda: auth.select(body.profile_id))
+            service.pending.clear()
         return auth.status()
 
     @router.post("/cancel")
@@ -248,9 +275,10 @@ def build_router(runtime):
 
     @router.post("/disconnect")
     def disconnect():
-        safe(auth.disconnect)
-        service.pending.clear()
-        service.cache.clear()
+        with service.lock:
+            safe(auth.disconnect)
+            service.pending.clear()
+            service.cache.clear()
         return auth.status()
 
     @router.post("/models")
@@ -279,14 +307,20 @@ def build_router(runtime):
                 raise ConnectionError("Page no longer exists.")
             # Re-encode through Pillow: fixed MIME, no embedded file metadata.
             import io
-            from PIL import Image
+            from PIL import Image, ImageOps
 
-            path = Path(page.image_path)
+            root = runtime.storage.root.resolve(strict=True)
+            path = Path(page.image_path).resolve(strict=True)
+            pages_dir = Path(getattr(runtime.storage, "page_dir", root)).resolve(strict=True)
+            if not pages_dir.is_relative_to(root) or not path.is_relative_to(pages_dir):
+                raise ConnectionError("Select an imported page in the current project.")
             with Image.open(path) as source:
-                source.load()
                 source.thumbnail((2400, 2400))
+                pixels = ImageOps.exif_transpose(source).convert("RGB")
+                # Pillow can copy EXIF and ICC data through convert() and save().
+                pixels.info.clear()
                 out = io.BytesIO()
-                source.convert("RGB").save(out, format="PNG")
+                pixels.save(out, format="PNG")
             return page, out.getvalue(), str(runtime.storage.root.resolve())
 
     @router.get("/pages")
@@ -312,10 +346,13 @@ def build_router(runtime):
 
             try:
                 local = paddle_payload_text(run_paddle_page(page, runtime.storage.root, timeout=90))
-            except SAFE_ERRORS:
+            except (*SAFE_ERRORS, subprocess.SubprocessError):
                 local = ""
             result = service.preview(project, body.page_id, image, local, body.model)
-            return result | {"local_ocr_available": bool(local.strip())}
+            return result | {
+                "local_ocr_available": bool(local.strip()),
+                "image_png": base64.b64encode(image).decode("ascii"),
+            }
 
         return safe(prepare)
 

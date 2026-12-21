@@ -1,23 +1,52 @@
 {
   "product": "SurveySync",
-  "version": "9.5.3",
-  "build_type": "fieldbook-shell-integration-candidate",
-  "baseline": "9.5.2 + 2026-10-12 development security maintenance",
-  "candidate_branch": "fix/fbr0018-integration",
+  "version": "9.5.4",
+  "build_type": "security-release-candidate",
+  "baseline": "9.5.3 + Defender incident containment",
+  "candidate_branch": "feature/fieldbook-chatgpt-sign-in",
   "feedback": {
     "checked_before_build": true,
-    "checked_utc": "2026-10-16",
+    "checked_utc": "2026-12-21T07:08:35Z",
     "intake_count": 18,
     "latest_intake": "FBR-0018",
-    "notes": "FBR-0018 and user confirmation reviewed. Same active test project displayed as Untitled in FieldBookSync. FBR-0017 is a delivery test. Separate error/retry tracker reports zero entries."
+    "notes": "Checked Intake and Form Responses 1 before integration packaging. 18 intake records through FBR-0018. No raw responses beyond the header."
   },
   "qa": {
-    "status": "Local maintained suite: 733 passed, 1 skipped. 15 focused integration cases included. Browser and Windows installer acceptance pending; local Chromium policy blocks loopback navigation.",
-    "coverage_floor_percent": 54
+    "status": "Security evidence and independent Windows acceptance required. No claim of vendor false-positive clearance.",
+    "coverage_floor_percent": 54,
+    "fieldbook_acceptance": "Real private pages, installed PaddleOCR-VL spotting assets, and native Windows / GTX 1650 Max-Q 4 GB acceptance pending. Pipe bindings require manual review during this pilot.",
+    "fieldbook_source_gate": {
+      "checked_utc": "2026-10-19",
+      "passed": 1030,
+      "skipped": 2,
+      "coverage_percent": 68.52,
+      "dependency_pins_audited": 105,
+      "known_dependency_vulnerabilities": 0,
+      "synthetic_browser_checks": 20,
+      "scope": "Historical full local source quality gate and synthetic UI for the initial FieldBook implementation at the recorded commit; later profile follow-up has separate validation. Real model/private-page/target-hardware acceptance remains pending.",
+      "source_commit": "c53b749b017d5c8fff35c09f00d9bf817f024369"
+    },
+    "fieldbook_profile_followup": {
+      "checked_utc": "2026-10-19",
+      "based_on_commit": "c53b749b017d5c8fff35c09f00d9bf817f024369",
+      "brt_profile_version": 2,
+      "profile_tests_passed": 14,
+      "training_workflow_tests_passed": 5,
+      "lint": "Ruff E9,F passed",
+      "scope": "Confirmed profile semantics, legacy built-in loading, complete prompt delivery, cache separation, and preserved custom/example data. No new geometry or real-model acceptance; hosted follow-up validation is separate."
+    },
+    "account_acceptance": "Live eligible account, credit settings, synthetic handwritten image and workstation verification pending. No automatic upload."
   },
   "release": {
     "published": false,
     "require_exact_tested_installer": true
   },
-  "release_id": "9.5.3-beta.1"
+  "release_id": "9.5.4-beta.2",
+  "security": {
+    "defender_required": true,
+    "go_version": "1.27.2",
+    "blocked_release": "9.5.3-beta.1",
+    "vendor_clearance": false
+  },
+  "scope": "Combined Windows repair, P0 import safeguards, relationship review and optional ChatGPT single-page review. Update feeds remain held."
 }

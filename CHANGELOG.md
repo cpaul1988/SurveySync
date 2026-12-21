@@ -1,3 +1,27 @@
+# SurveySync 9.5.4-beta.2 — Windows test candidate
+
+- Open FieldBookSync → Analysis Engine → ChatGPT plan connection for optional single-page review. Check the page image, account and model before approval. The cloud service can use plan allowance or existing credits. Automatic processing stays local.
+- Review pipe relationships on the original page. OCR matches and proposed measurements remain advisory. Verify point IDs, units and pipe assignments manually.
+- Verified database migration backups, finite coordinate checks and safer CSV and archive exports are included.
+- The Windows build retains the Defender and installed update checks. Version 9.5.3 remains withdrawn. Public updates remain paused pending workstation acceptance.
+
+## Earlier repair history
+
+# 9.5.4-beta.1 — security build hardening
+
+Pinned supported Go toolchain, native product resources, mandatory active Defender scans of signed launchers and final installer, hash-bound scan evidence, and clear update-hold errors. Retains FBR-0018. Release remains held pending independent acceptance; this is not a Microsoft false-positive determination.
+
+## Unreleased — FieldBook relationship review pilot
+
+- Separate page-wide numerical agreement from complete pipe-record agreement, so values swapped between pipes cannot pass the text cross-check.
+- Propose text-to-leader-to-structure relationships using bounded local CPU analysis of the original page. Exact surveyed PointIDs, original-resolution path continuity and ambiguity are recorded separately. Crossings, gaps, uncertain circles and conflicting leaders remain review items.
+- Require human review of pipe bindings during this pilot, including apparently supported proposals. The primary PointID-found YES/NO rule remains independent of dip-detail review.
+- Add explicit PaddleOCR-VL 1.6 spotting with a supplied local native model directory, CPU execution, capability errors, verified input/model provenance and separate caches. Block OCR remains the default.
+- Show original-page review overlays, separate agreement checks, pipe filters and evidence-page selection. Keep unsaved corrections when changing evidence pages and preserve each in-flight interpretation's actual crop coordinates.
+- Add private benchmark exports and a conservative scorer for raw PointID, field, pipe and structure predictions, incorrect automatic acceptance, and measured review time. Synthetic fixtures check swapped records; field accuracy and native Windows / 4 GB acceptance remain pending.
+- Clarify the BRT note profile from the supplied layout example: separate north from connection flow, allow multiple unboxed note groups, and preserve undefined abbreviations and missing values. External-ID and automatic arrowhead geometry remain review limitations.
+- Retain the Defender release hold and exact-artifact security gates. This source candidate does not publish an installer or promote Beta/Stable.
+
 ## 9.5.3-beta.1 — FBR-0018 shared FieldBook workspace
 
 - Use the actual SurveySync shell/sidebar and persistent FieldBook content pane; keep module view state during tab switches.

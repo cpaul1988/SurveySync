@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 from uuid import uuid4
 
@@ -96,8 +97,8 @@ def _sniff(path: Path) -> tuple[list[str], list[dict], str]:
             if not raw or all(not str(v).strip() for v in raw):
                 continue
             rows.append(raw)
-            if len(rows) >= 5000:
-                break
+            if len(rows) > 50000:
+                raise ValueError("Point staging supports at most 50,000 rows; split the source before import.")
         if rows and min(len(r) for r in rows) >= 4:
             headers = ["Point", "Northing", "Easting", "Elevation", "Description"][:max(4, min(5, max(len(r) for r in rows)))]
             converted = []
@@ -108,9 +109,25 @@ def _sniff(path: Path) -> tuple[list[str], list[dict], str]:
     rows = []
     for row in reader:
         rows.append({h: row.get(h, "") for h in headers})
-        if len(rows) >= 50000:
-            break
+        if len(rows) > 50000:
+            raise ValueError("Point staging supports at most 50,000 rows; split the source before import.")
     return headers, rows, getattr(dialect, "delimiter", ",")
+
+
+def _finite_coordinate(value) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("Survey coordinates must be finite.")
+    return number
+
+
+def _staged_coordinates(row: dict, mapping: dict) -> tuple[float, float, float | None]:
+    n = _finite_coordinate(row.get(mapping["northing"], ""))
+    e = _finite_coordinate(row.get(mapping["easting"], ""))
+    zfield = mapping.get("elevation")
+    raw_z = row.get(zfield, "") if zfield else ""
+    z = None if raw_z is None or not str(raw_z).strip() else _finite_coordinate(raw_z)
+    return n, e, z
 
 
 def _row_analysis(rows: list[dict], mapping: dict) -> dict:
@@ -127,12 +144,11 @@ def _row_analysis(rows: list[dict], mapping: dict) -> dict:
         if not pid:
             invalid += 1; continue
         try:
-            float(row.get(mapping["northing"], "")); float(row.get(mapping["easting"], ""))
-        except Exception:
+            _, _, z = _staged_coordinates(row, mapping)
+        except (TypeError, ValueError, OverflowError):
             invalid += 1; continue
         valid += 1; ids.append(pid)
-        zfield = mapping.get("elevation")
-        if zfield and not str(row.get(zfield, "")).strip():
+        if mapping.get("elevation") and z is None:
             missing_z += 1
     seen = set(); dup = set()
     for pid in ids:
@@ -141,7 +157,7 @@ def _row_analysis(rows: list[dict], mapping: dict) -> dict:
     if dup:
         issues.append({"severity": "REVIEW", "code": "DUPLICATE_POINT_IDS_IN_FILE", "message": f"{len(dup)} duplicate PointID(s) occur inside the staged file.", "point_ids": sorted(dup)[:50]})
     if invalid:
-        issues.append({"severity": "REVIEW", "code": "INVALID_ROWS", "message": f"{invalid} row(s) do not contain usable PointID/Northing/Easting values."})
+        issues.append({"severity": "REVIEW", "code": "INVALID_ROWS", "message": f"{invalid} row(s) do not contain usable PointID or finite coordinate values (including supplied elevations)."})
     return {"valid_rows": valid, "invalid_rows": invalid, "duplicate_ids": sorted(dup), "missing_elevations": missing_z, "issues": issues}
 
 
@@ -211,16 +227,11 @@ def commit_stage(project: SurveyProject, stage_id: str, *, learn: bool = True) -
             if not pid:
                 skipped += 1; continue
             try:
-                n = float(row.get(mapping.get("northing", ""), "")); e = float(row.get(mapping.get("easting", ""), ""))
-            except Exception:
+                n, e, z = _staged_coordinates(row, mapping)
+            except (TypeError, ValueError, OverflowError):
                 skipped += 1; continue
             if pid in existing:
                 conflicts.append(pid); continue
-            z = None
-            zf = mapping.get("elevation")
-            if zf and str(row.get(zf, "")).strip():
-                try: z = float(row.get(zf))
-                except Exception: z = None
             desc = str(row.get(mapping.get("description", ""), "") if mapping.get("description") else "")
             conn.execute(
                 "INSERT INTO canonical_points(point_uuid,point_id,northing,easting,elevation,description,point_class,source_id,derived_from_json,crs,horizontal_units,vertical_units,review_state,revision,created_utc,modified_utc) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

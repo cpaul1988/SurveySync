@@ -162,7 +162,6 @@ class ChatGPTAuth:
         lock_dir = (
             Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".config") / "SurveySync" / "auth"
         )
-        lock_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lock = FileLock(lock_dir / "chatgpt.lock", timeout=5)
         self.pending = None
         self.message = "Disconnected. Local processing remains available."
@@ -172,30 +171,39 @@ class ChatGPTAuth:
         return store, store.load()
 
     def status(self):
-        with self.lock:
-            try:
+        try:
+            with self.lock:
                 _, data = self._load()
-            except SAFE_ERRORS:
-                return {
-                    "available": False,
-                    "connected": False,
-                    "pending": False,
-                    "message": "An unlocked native OS credential vault is required.",
-                    "profiles": [],
-                }
-            active = data["profiles"].get(data["active"], {})
+        except SAFE_ERRORS:
             return {
-                "available": True,
-                "connected": bool(active.get("access_token")),
-                "sharing": "chatgpt.tokens.use.direct" in active.get("scopes", []),
-                "pending": self.pending is not None,
-                "message": self.message,
-                "active": data["active"],
-                "profiles": [
-                    {"id": key, "label": p.get("email") or "ChatGPT account"}
-                    for key, p in data["profiles"].items()
-                ],
+                "available": False,
+                "connected": False,
+                "pending": False,
+                "message": "An unlocked native OS credential vault is required.",
+                "profiles": [],
             }
+        active = data["profiles"].get(data["active"], {})
+        connected = bool(active.get("access_token"))
+        sharing = "chatgpt.tokens.use.direct" in active.get("scopes", [])
+        message = self.message
+        if connected and not self.pending:
+            message = (
+                "Connected. Uploads require separate approval."
+                if sharing
+                else "Signed in without plan usage permission. Reauthorize to review pages."
+            )
+        return {
+            "available": True,
+            "connected": bool(active.get("access_token")),
+            "sharing": "chatgpt.tokens.use.direct" in active.get("scopes", []),
+            "pending": self.pending is not None,
+            "message": message,
+            "active": data["active"],
+            "profiles": [
+                {"id": key, "label": p.get("email") or "ChatGPT account"}
+                for key, p in data["profiles"].items()
+            ],
+        }
 
     def begin(self, profile_id=""):
         with self.lock:
@@ -320,12 +328,15 @@ class ChatGPTAuth:
                 ) as response:
                     tokens = response.json()
                 identity = verify_identity(tokens["id_token"], client, pending["nonce"])
-                if pending["subject"] and identity["sub"] != pending["subject"]:
+                expected = pending["subject"] or profile.get("subject")
+                if expected and identity["sub"] != expected:
                     raise ConnectionError("Account identity changed.")
                 if tokens.get("token_type", "").lower() != "bearer" or not tokens.get(
                     "access_token"
                 ):
                     raise ConnectionError("Invalid credentials.")
+                # Never reuse a previous session's refresh token after reauthorization.
+                profile.clear()
                 profile.update(tokens)
                 profile.update(
                     subject=identity["sub"],
