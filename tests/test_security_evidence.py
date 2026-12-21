@@ -100,3 +100,12 @@ def test_build_scans_both_native_and_packaged_bytes():
     assert source.index("security-evidence/native") < source.index('& $Iscc') < source.index("security-evidence/installer")
     assert (root/'GO_VERSION.txt').read_text().strip() == '1.27.2'
     assert 'security-evidence\\*' in (root/'installer/SurveySync.iss').read_text()
+
+
+def test_scanner_discovery_checks_actual_binary_and_microsoft_signature():
+    source=(Path(__file__).resolve().parents[1]/'scripts/scan_windows_artifacts.ps1').read_text()
+    assert 'Windows Defender/Platform' in source and 'Windows Defender/MpCmdRun.exe' in source
+    assert 'Test-Path -LiteralPath $candidate -PathType Leaf' in source
+    assert 'Get-AuthenticodeSignature -LiteralPath $candidate' in source
+    assert 'Microsoft Corporation' in source and "$signature.Status -ne 'Valid'" in source
+    assert source.index('if (-not $mp)') < source.index('(& $mp -Scan')

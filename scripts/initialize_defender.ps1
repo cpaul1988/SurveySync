@@ -17,7 +17,10 @@ try {
     }
     # MMPC and MicrosoftUpdateServer are documented Microsoft sources. A failed
     # attempt is recorded and retried, never relabeled as a successful update.
-    foreach ($source in @('Default','MMPC','MicrosoftUpdateServer')) {
+    # A just-started Defender service can fail RPC on the first update cycle.
+    # Retry the same sources once after a pause. Require a successful update,
+    # fresh intelligence and all three active protection checks on every host.
+    foreach ($source in @('Default','MMPC','MicrosoftUpdateServer','Default','MMPC','MicrosoftUpdateServer')) {
         try {
             if ($source -eq 'Default') { Update-MpSignature -ErrorAction Stop }
             else { Update-MpSignature -UpdateSource $source -ErrorAction Stop }
@@ -32,7 +35,8 @@ try {
         } catch {
             $attempts+=[ordered]@{source=$source;utc=[DateTime]::UtcNow.ToString('o');success=$false;error=$_.Exception.Message}
             Write-Warning "Defender update via $source failed: $($_.Exception.Message)"
-            if ($source -ne 'MicrosoftUpdateServer') { Start-Sleep -Seconds 5 }
+            if ($attempts.Count -eq 3) { Start-Sleep -Seconds 20 }
+            elseif ($attempts.Count -lt 6) { Start-Sleep -Seconds 5 }
         }
     }
     if (-not $success) { throw 'No Microsoft intelligence update source succeeded with fresh, active protection. Release scan remains blocked.' }

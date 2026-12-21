@@ -219,7 +219,12 @@ class ReviewService:
         return NoteResult.model_validate_json("".join(chunks))
 
 
-def build_router(runtime):
+def build_router(current_runtime):
+    """Resolve the active runtime under the existing project request lease.
+
+    Opening another project replaces the entire Runtime, including its storage.
+    Capturing the startup object would expose pages from the wrong workspace.
+    """
     auth = ChatGPTAuth()
     service = ReviewService(auth)
     csrf = secrets.token_urlsafe(32)
@@ -299,6 +304,7 @@ def build_router(runtime):
         return safe(load)
 
     def page_data(page_id):
+        runtime = current_runtime()
         with runtime.storage.lock:
             page = next(
                 (p for p in runtime.storage.state.fieldbook_pages if p.page_id == page_id), None
@@ -321,16 +327,18 @@ def build_router(runtime):
                 pixels.info.clear()
                 out = io.BytesIO()
                 pixels.save(out, format="PNG")
-            return page, out.getvalue(), str(runtime.storage.root.resolve())
+            return page.model_copy(deep=True), out.getvalue(), str(root)
 
     @router.get("/pages")
     def pages():
-        return {
-            "pages": [
-                {"id": p.page_id, "label": f"{p.source_name} — page {p.page_number}"}
-                for p in runtime.storage.state.fieldbook_pages
-            ]
-        }
+        storage = current_runtime().storage
+        with storage.lock:
+            return {
+                "pages": [
+                    {"id": p.page_id, "label": f"{p.source_name} — page {p.page_number}"}
+                    for p in storage.state.fieldbook_pages
+                ]
+            }
 
     class Preview(BaseModel):
         page_id: str
@@ -345,7 +353,7 @@ def build_router(runtime):
             from .evidence_pipeline import paddle_payload_text
 
             try:
-                local = paddle_payload_text(run_paddle_page(page, runtime.storage.root, timeout=90))
+                local = paddle_payload_text(run_paddle_page(page, Path(project), timeout=90))
             except (*SAFE_ERRORS, subprocess.SubprocessError):
                 local = ""
             result = service.preview(project, body.page_id, image, local, body.model)

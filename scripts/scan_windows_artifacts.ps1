@@ -35,9 +35,28 @@ try {
     }
     $age=[DateTime]::UtcNow-([DateTime]::Parse($status.AntivirusSignatureLastUpdatedUtc).ToUniversalTime())
     if ($age.TotalHours -gt 48 -or $age.TotalMinutes -lt -5) { throw 'Security intelligence is stale or future-dated.' }
-    $platform=Get-ChildItem "$env:ProgramData/Microsoft/Windows Defender/Platform" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
-    $mp=if ($platform) { Join-Path $platform.FullName 'MpCmdRun.exe' } else { "$env:ProgramFiles/Windows Defender/MpCmdRun.exe" }
-    if (-not (Test-Path -LiteralPath $mp -PathType Leaf)) { throw 'MpCmdRun.exe not found.' }
+    # Platform updates may leave a staging directory without a scanner.
+    # Use only installed, Microsoft-signed tools from documented locations.
+    $platformRoot=Join-Path $env:ProgramData 'Microsoft/Windows Defender/Platform'
+    $platforms=@(Get-ChildItem -LiteralPath $platformRoot -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+(-\d+)?$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+        Sort-Object -Property @{Expression={ [version](($_.Name -split '-')[0]) };Descending=$true},@{Expression='Name';Descending=$true})
+    $locations=@($platforms | ForEach-Object { Join-Path $_.FullName 'MpCmdRun.exe' })
+    $locations+=Join-Path $env:ProgramFiles 'Windows Defender/MpCmdRun.exe'
+    $mp=$null
+    foreach ($candidate in $locations) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        if ((Get-Item -LiteralPath $candidate).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Refusing redirected Defender scanner.' }
+        $signature=Get-AuthenticodeSignature -LiteralPath $candidate
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
+            throw "Could not verify Microsoft Defender scanner signature: $candidate"
+        }
+        $mp=$candidate
+        break
+    }
+    if (-not $mp) { throw 'MpCmdRun.exe not found in installed Defender locations.' }
+    $report.scanner_path=$mp
+    Write-Host "Verified Microsoft Defender scanner: $mp"
     $seen=@{}
     foreach ($inputPath in $Paths) {
         $file=Get-Item -LiteralPath $inputPath -ErrorAction Stop

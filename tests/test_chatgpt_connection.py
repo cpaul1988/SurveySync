@@ -310,7 +310,7 @@ def test_cloud_route_csrf_and_host_guards():
     from fieldbook_sync.cloud_review import build_router
 
     app = FastAPI()
-    app.include_router(build_router(None))
+    app.include_router(build_router(lambda: None))
     with TestClient(app, base_url="http://127.0.0.1") as client:
         assert client.post("/api/chatgpt/signin", json={}).status_code == 403
         assert (
@@ -390,7 +390,7 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
     monkeypatch.setattr(ocr_local, "run_paddle_page", lambda *a, **k: {})
     monkeypatch.setattr(cloud_review, "request", lambda *a, **k: pytest.fail("Preview uploaded"))
     app = FastAPI()
-    app.include_router(cloud_review.build_router(runtime))
+    app.include_router(cloud_review.build_router(lambda: runtime))
     with TestClient(app, base_url="http://127.0.0.1") as client:
         csrf = client.get("/api/chatgpt/status").json()["csrf"]
         headers = {"X-SurveySync-AI": csrf}
@@ -532,3 +532,56 @@ def test_uncertainty_and_missing_measurements_are_never_agreement():
     data.entries[0].uncertainty = ""
     data.entries[0].measurements = []
     assert cross_validate(data, "001A 1.83")["entries"][0]["comparison"] != "agreement"
+
+
+def test_project_switch_rebinds_catalog_preview_and_approval(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from PIL import Image
+    from fieldbook_sync import cloud_review, ocr_local
+    from fieldbook_sync.models import FieldBookPage
+    from fieldbook_sync.storage import AppStorage
+
+    def project(name):
+        storage = AppStorage(tmp_path / name)
+        path = storage.page_dir / "same.png"
+        Image.new("RGB", (15, 20), "white").save(path)
+        storage.state.fieldbook_pages = [
+            FieldBookPage(
+                page_id="same",
+                source_name=name,
+                page_number=1,
+                image_path=str(path),
+                mime_type="image/png",
+            )
+        ]
+        return SimpleNamespace(storage=storage)
+
+    class Auth(FakeAuth):
+        def status(self):
+            return {"connected": True}
+
+    monkeypatch.setattr(cloud_review, "ChatGPTAuth", Auth)
+    monkeypatch.setattr(ocr_local, "run_paddle_page", lambda *a, **k: {})
+    monkeypatch.setattr(cloud_review, "request", lambda *a, **k: pytest.fail("Unapproved upload"))
+    current = project("first")
+    app = FastAPI()
+    app.include_router(cloud_review.build_router(lambda: current))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        headers = {"X-SurveySync-AI": client.get("/api/chatgpt/status").json()["csrf"]}
+        prepared = client.post(
+            "/api/chatgpt/preview", headers=headers, json={"page_id": "same", "model": "m"}
+        ).json()
+        current = project("second")
+        assert client.get("/api/chatgpt/pages").json()["pages"][0]["label"].startswith("second")
+        attempted = client.post(
+            "/api/chatgpt/review",
+            headers=headers,
+            json={
+                "page_id": "same",
+                "approved": True,
+                "approval_token": prepared["approval_token"],
+            },
+        )
+        assert attempted.status_code == 400 and "project changed" in attempted.json()["detail"]
