@@ -1,0 +1,48 @@
+name: Publish verified SurveySync 9.5.4-beta.4
+on:
+  push:
+    branches: [release/verified-954-preview]
+    paths:
+      - .github/workflows/publish-954preview.yml
+      - .github/scripts/publish_verified_954preview.py
+      - .github/release-954preview.json
+permissions:
+  contents: read
+concurrency:
+  group: surveysync-release
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'cpaul1988/SurveySync' && github.ref == 'refs/heads/release/verified-954-preview'
+    runs-on: ubuntu-24.04
+    outputs:
+      approved: ${{ steps.receipt.outputs.approved }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test installer safeguards
+        run: python3 .github/scripts/tests/test_publish_verified_954preview.py
+      - name: Check for the owner-approved installer receipt
+        id: receipt
+        run: |
+          if test -f .github/release-954preview.json; then
+            echo 'approved=yes' >> "$GITHUB_OUTPUT"
+          fi
+  publish:
+    if: needs.validate.outputs.approved == 'yes'
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check all five workflows and publish only the verified installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/publish_verified_954preview.py
