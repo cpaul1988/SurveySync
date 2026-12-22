@@ -1,0 +1,51 @@
+name: Check SurveySync 9.5.4 public downloads
+on:
+  push:
+    branches: [release/verified-954]
+    paths: [.github/workflows/check-954-public.yml]
+permissions:
+  contents: read
+jobs:
+  independent-download:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        include:
+          - ref: 45e12f248ef69ed4576a3e88c798d6d56a02afba
+            version: '9.5.4-beta.2'
+          - ref: v9.3.2-beta.4
+            version: '9.3.2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - name: Read the public feed and stage exact bytes without installing
+        run: |
+          python3 - <<'PY'
+          import hashlib, tempfile, time
+          from pathlib import Path
+          from types import SimpleNamespace
+          from surveysync import updater
+          expected = 'e32acc6d281d021127e7e8eb6c37656fd93b13ad486d9ceb8d4599b49ac79daf'
+          for channel in ('beta', 'stable'):
+              with tempfile.TemporaryDirectory() as tmp:
+                  cfg = SimpleNamespace(release_channel=channel, update_manifest_url=updater.DEFAULT_UPDATE_MANIFEST_URL)
+                  store = SimpleNamespace(root=Path(tmp), load=lambda: cfg)
+                  for attempt in range(11):
+                      try:
+                          info = updater.check(store)
+                          break
+                      except ValueError as err:
+                          if attempt == 10 or not ('suspended' in str(err) or 'does not contain' in str(err)):
+                              raise
+                          time.sleep(30)
+                  assert info['update_available'] and info['release_id'] == '9.5.4-beta.3'
+                  assert info['sha256'] == expected
+                  result = updater.stage(store)
+                  exe = Path(result['installer_path'])
+                  assert result['staged'] and exe.stat().st_size == 12236025
+                  assert hashlib.sha256(exe.read_bytes()).hexdigest() == expected
+                  print(channel, 'verified from', info['current_version'], info['release_id'], expected)
+          PY
