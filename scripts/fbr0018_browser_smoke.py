@@ -5,7 +5,11 @@ feedback configuration checks are isolated so QA never contacts the live Intake.
 """
 from __future__ import annotations
 
+import io
 import json
+
+import requests
+from PIL import Image
 import os
 from pathlib import Path
 import subprocess
@@ -96,6 +100,18 @@ def main():
                         assert Path(actual['fieldbook_root']) == Path(project['root'])/'Modules'/'FieldBookSync'
                         report['checks'].append('Shared sidebar and underlying project ID/name/storage all match test')
 
+                        # The shell replaces the complete runtime on each project change.
+                        # Exercise the actual page catalog without accessing a vault or provider.
+                        image = io.BytesIO()
+                        Image.new('RGB', (120, 90), 'white').save(image, format='PNG')
+                        imported = requests.post(BASE+'/api/import-fieldbook',
+                            headers={'X-SurveySync-Project':actual['token']},
+                            files={'files':('synthetic.png',image.getvalue(),'image/png')}, timeout=30)
+                        imported.raise_for_status()
+                        pages = request('/api/chatgpt/pages', token=actual['token'])['pages']
+                        assert len(pages) == 1 and 'synthetic.png' in pages[0]['label'], pages
+                        report['checks'].append('Account review lists the imported page in the active project')
+
                         frame = page.locator('#fieldbookFrame').element_handle().content_frame()
                         frame.evaluate('window.fbrRetentionSentinel = {value:"kept"}')
                         top_origin = page.evaluate('performance.timeOrigin')
@@ -149,7 +165,10 @@ def main():
                         expect(page.locator('#projectPill')).to_have_text('second')
                         expect(child.locator('#sideProjectName')).to_have_text('second')
                         assert frame.is_detached()
-                        assert request('/api/v9/fieldbook/context')['project_id'] == other['project_id']
+                        new_context = request('/api/v9/fieldbook/context')
+                        assert new_context['project_id'] == other['project_id']
+                        assert request('/api/chatgpt/pages', token=new_context['token'])['pages'] == []
+                        report['checks'].append('Switching projects removes previous pages from account review')
                         try:
                             request('/api/project/download', token=actual['token'])
                             raise AssertionError('Stale download accepted')

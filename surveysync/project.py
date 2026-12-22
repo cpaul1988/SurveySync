@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .audit import AuditDB, CURRENT_SCHEMA_VERSION, utc_now
+from .database_backup import verified_database_backup
 from .project_templates import get_template
 from .crs import inspect_crs, normalize_local_site
 
@@ -93,8 +94,8 @@ class SurveyProject:
         migration_backup = ""
         if self.paths.db.exists() and prior_schema < CURRENT_SCHEMA_VERSION:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            backup = self.paths.migration_backups / f"pre_schema_v{prior_schema}_{stamp}.db"
-            shutil.copy2(self.paths.db, backup)
+            backup = self.paths.migration_backups / f"pre_schema_v{prior_schema}_{stamp}_{uuid4().hex}.db"
+            verified_database_backup(self.paths.db, backup)
             migration_backup = str(backup)
         self.db = AuditDB(self.paths.db)
         actual_schema = self.db.schema_version()

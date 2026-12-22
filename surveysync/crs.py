@@ -6,6 +6,7 @@ from functools import lru_cache
 from typing import Any
 
 from pyproj import CRS, Transformer, database
+from pyproj.exceptions import ProjError
 
 UNIT_ALIASES = {
     "us_survey_feet": "US survey foot",
@@ -269,14 +270,23 @@ def transform_xy(x: float, y: float, source: str, target: str) -> dict:
     src = CRS.from_user_input(source)
     dst = CRS.from_user_input(target)
     transformer = Transformer.from_crs(src, dst, always_xy=True)
-    ox, oy = transformer.transform(float(x), float(y))
+    x, y = float(x), float(y)
+    if not math.isfinite(x) or not math.isfinite(y):
+        raise ValueError("Coordinate transformation inputs must be finite.")
+    try:
+        ox, oy = transformer.transform(x, y, errcheck=True)
+    except ProjError as exc:
+        raise ValueError(f"Coordinate transformation failed: {exc}") from exc
+    if not math.isfinite(ox) or not math.isfinite(oy):
+        raise ValueError("Coordinate transformation returned non-finite coordinates.")
     return {"x": ox, "y": oy, "source": src.to_string(), "target": dst.to_string()}
 
 
 def normalize_local_site(settings: dict | None) -> dict:
     raw: dict[str, Any] = dict(settings or {})
     enabled = bool(raw.get("enabled", False))
-    factor = float(raw.get("grid_to_ground_factor", 1.0) or 1.0)
+    raw_factor = raw.get("grid_to_ground_factor", 1.0)
+    factor = float(1.0 if raw_factor is None or raw_factor == "" else raw_factor)
     if not math.isfinite(factor) or factor <= 0:
         raise ValueError("Grid-to-ground factor must be a positive finite number.")
     rotation = float(raw.get("rotation_deg", 0.0) or 0.0)
@@ -351,6 +361,8 @@ def project_xy_to_target(
     if not project_crs:
         raise ValueError("Project coordinate system is not set.")
     grid_e, grid_n = local_to_grid(easting, northing, local_site)
+    if not math.isfinite(grid_e) or not math.isfinite(grid_n):
+        raise ValueError("Project coordinates must be finite.")
     if str(target_crs or "").strip() in {"", project_crs}:
         return grid_e, grid_n
     transformed = transform_xy(grid_e, grid_n, project_crs, target_crs)

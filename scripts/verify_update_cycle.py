@@ -1,7 +1,7 @@
 """Real Windows update replacement in disposable installations only.
 
-A real test-only beta.0 installer uses the candidate code with only its build
-identity stamps changed. Replacement by beta.1 exercises the same numeric
+A real test-only beta.2 installer uses the candidate code with only its build
+identity stamps changed. Replacement by beta.3 exercises the same numeric
 version. Separate fixtures use unmodified published 9.4.1 and 9.4.0 installers;
 the latter's known shutdown bug requires one normal window close. Neither fixture is published or distributed.
 TLS, staging, hashes, native helper, real Setup, and reopen are not mocked.
