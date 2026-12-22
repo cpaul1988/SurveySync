@@ -1,17 +1,8 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-10-16T18:34:00Z",
-  "publisher_tool": "Security incident containment",
+  "generated_utc": "2026-12-22T00:48:43Z",
+  "publisher_tool": "SurveySync verified Windows release",
   "product": "SurveySync",
-  "release_hold": {
-    "active": true,
-    "channels": ["beta", "stable"],
-    "withdrawn_version": "9.5.3",
-    "withdrawn_release_id": "9.5.3-beta.1",
-    "withdrawn_installer_sha256": "65b617f9a69aca551f68344124ef7f239afce10e4391edbc89f4d4cec9e09d95",
-    "reason": "Microsoft Defender reported Trojan:Win32/Bearfoos.A!ml for the installed SurveySync.exe. Investigation is in progress; false-positive status is not confirmed. Do not restore or exclude the detected executable.",
-    "message": "Beta and Stable updates are temporarily suspended for security investigation. Existing clients fail closed because no release is advertised for these channels. No downgrade is forced."
-  },
   "channels": {
     "developer": {
       "size_bytes": 6360913,
@@ -25,6 +16,50 @@
       "sha256": "596f047d42db85fc87653fa52196258bd4b346bd026de1665a427f84841b0298",
       "artifact_identity": "sha256:596f047d42db85fc87653fa52196258bd4b346bd026de1665a427f84841b0298",
       "required": false
+    },
+    "beta": {
+      "version": "9.5.4",
+      "release_id": "9.5.4-beta.3",
+      "channel": "beta",
+      "publisher": "Clever Bird Development",
+      "installer_url": "https://github.com/cpaul1988/SurveySync/releases/download/v9.5.4/SurveySync_Setup_9.5.4-beta.3.exe",
+      "size_bytes": 12236025,
+      "sha256": "e32acc6d281d021127e7e8eb6c37656fd93b13ad486d9ceb8d4599b49ac79daf",
+      "artifact_identity": "sha256:e32acc6d281d021127e7e8eb6c37656fd93b13ad486d9ceb8d4599b49ac79daf",
+      "release_tag": "v9.5.4",
+      "release_notes": "FieldBookSync calculates grid azimuths for explicit PointID references, keeps written angles separate and recalculates saved JSON locally. Includes PaddleOCR preview and measurement comparison fixes. Both channels install the same unsigned 9.5.4-beta.3 build. Keep Defender enabled. Version 9.5.3 remains withdrawn.",
+      "required": false,
+      "published_utc": "2026-12-22T00:48:43Z",
+      "source_sha": "4ad0c17731cf24635b5b84ff588004b2843d08bf",
+      "artifact_id": 17495893941,
+      "tested_source_sha": "0021b0881d3d30052cb1cff25a2a74d5a93b5cb4"
+    },
+    "stable": {
+      "version": "9.5.4",
+      "release_id": "9.5.4-beta.3",
+      "channel": "stable",
+      "publisher": "Clever Bird Development",
+      "installer_url": "https://github.com/cpaul1988/SurveySync/releases/download/v9.5.4/SurveySync_Setup_9.5.4-beta.3.exe",
+      "size_bytes": 12236025,
+      "sha256": "e32acc6d281d021127e7e8eb6c37656fd93b13ad486d9ceb8d4599b49ac79daf",
+      "artifact_identity": "sha256:e32acc6d281d021127e7e8eb6c37656fd93b13ad486d9ceb8d4599b49ac79daf",
+      "release_tag": "v9.5.4",
+      "release_notes": "FieldBookSync calculates grid azimuths for explicit PointID references, keeps written angles separate and recalculates saved JSON locally. Includes PaddleOCR preview and measurement comparison fixes. Both channels install the same unsigned 9.5.4-beta.3 build. Keep Defender enabled. Version 9.5.3 remains withdrawn.",
+      "required": false,
+      "published_utc": "2026-12-22T00:48:43Z",
+      "source_sha": "4ad0c17731cf24635b5b84ff588004b2843d08bf",
+      "artifact_id": 17495893941,
+      "tested_source_sha": "0021b0881d3d30052cb1cff25a2a74d5a93b5cb4",
+      "promoted_from": "beta",
+      "promoted_utc": "2026-12-22T00:48:43Z",
+      "tested_channel_published_utc": "2026-12-22T00:48:43Z"
     }
-  }
+  },
+  "withdrawn_releases": [
+    {
+      "release_id": "9.5.3-beta.1",
+      "sha256": "65b617f9a69aca551f68344124ef7f239afce10e4391edbc89f4d4cec9e09d95",
+      "reason": "Microsoft Defender reported Trojan:Win32/Bearfoos.A!ml for the installed SurveySync.exe. Investigation is in progress; false-positive status is not confirmed. Do not restore or exclude the detected executable."
+    }
+  ]
 }
