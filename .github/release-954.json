@@ -1,0 +1,51 @@
+{
+  "release_id": "9.5.4-beta.3",
+  "approved_channels": [
+    "beta",
+    "stable"
+  ],
+  "source": "4ad0c17731cf24635b5b84ff588004b2843d08bf",
+  "tested_source": "0021b0881d3d30052cb1cff25a2a74d5a93b5cb4",
+  "tree": "2d27042f44591d0ccd8b7f90760ec56631ebdb02",
+  "runs": {
+    "ui-validation": 50935523181,
+    "repair-acceptance": 50935523193,
+    "quality": 50935523148,
+    "native-security": 50935523210,
+    "remaining-audit": 50935523156
+  },
+  "artifact_id": 17495893941,
+  "archive_sha256": "f40c191451396d16a539c205633d78faf144e2190b3b217c6f080044a9a5683f",
+  "evidence_id": 17496492531,
+  "evidence_sha256": "1d16ff017deb29ddce8abe862f8ee041a5fd6edba53d76c9263e7cae584e3330",
+  "files": {
+    "RELEASE_ID.txt": {
+      "sha256": "47a0ef03a59d19c4efcce34124764cd48ee2e1dfb1782dc5ceed619c635a96a8",
+      "size": 14
+    },
+    "QA_REPORT_v9_5_4.md": {
+      "sha256": "a66676e3e8d2ea929c4d36a573f862aa82b450cb31ad3b62fd74636cb26c7d84",
+      "size": 11668
+    },
+    "RELEASE_NOTES_v9_5_4.md": {
+      "sha256": "376484bb197d1a0ea39d9899327737bbcd26cf4ab99cf0a9c447099a7d886b5e",
+      "size": 3328
+    },
+    "SurveySync_Setup_9.5.4-beta.3.exe": {
+      "sha256": "e32acc6d281d021127e7e8eb6c37656fd93b13ad486d9ceb8d4599b49ac79daf",
+      "size": 12236025
+    },
+    "SurveySync_Setup_9.5.4-beta.3.exe.sha256": {
+      "sha256": "1bbbe8ff179d7f5d3c3dd31b6f27cbfe37349bcb86013e77e618f94d2d2c2af0",
+      "size": 101
+    },
+    "tested-source.txt": {
+      "sha256": "94e6fe8c5660f3c14a449d146e90becf47fa211c963b25de875d23cbff06af02",
+      "size": 42
+    },
+    "VERSION.txt": {
+      "sha256": "cb8ed3916f13854d2cf7c4b90ba6c30e65a55ae3e6d7a4bde77cfed611feab68",
+      "size": 7
+    }
+  }
+}
