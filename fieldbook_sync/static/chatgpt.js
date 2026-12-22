@@ -88,10 +88,18 @@
     if (current !== revision) return;
     image.hidden = false;
     preview = prepared;
+    const localStatus = {
+      available: 'Page text available. Verify which point each measurement belongs to.',
+      no_text: 'No readable text returned. Check the page image.',
+      missing_runtime: 'PaddleOCR runtime missing. Use Check installation in Local OCR.',
+      missing_bridge: 'PaddleOCR worker missing. Check the SurveySync installation.',
+      timeout: 'PaddleOCR timed out. Check the local engine before submitting.',
+      worker_error: 'PaddleOCR failed. Use Check installation in Local OCR.'
+    }[preview.local_ocr_status] || 'Unavailable. Verify the page manually.';
     el('chatgptApproval').checked = false;
     el('chatgptApproval').disabled = false;
     expires = setTimeout(() => { invalidate(); el('chatgptPreviewText').textContent = 'Approval expired. Prepare a new preview.'; }, 300000);
-    el('chatgptPreviewText').textContent = `${el('chatgptPage').selectedOptions[0]?.textContent}\n${preview.provider} · ${preview.model} · ${preview.bytes} bytes\n${preview.notice}\nLocal OCR: ${preview.local_ocr_available ? 'available for comparison' : 'unavailable; all results need manual verification'}\n${preview.cached ? 'Matching result cached locally; no new upload needed.' : 'Approval expires in five minutes.'}`;
+    el('chatgptPreviewText').textContent = `${el('chatgptPage').selectedOptions[0]?.textContent}\n${preview.provider} · ${preview.model} · ${preview.bytes} bytes\n${preview.notice}\nLocal OCR: ${localStatus}\n${preview.cached ? 'Matching result cached locally; no new upload needed.' : 'Approval expires in five minutes.'}`;
   });
   el('chatgptApproval').addEventListener('change', () => {
     el('chatgptReview').disabled = !preview || !el('chatgptApproval').checked;

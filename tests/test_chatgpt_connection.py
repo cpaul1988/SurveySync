@@ -304,13 +304,13 @@ def test_stream_completion_and_no_partial_acceptance(monkeypatch, ending):
             service._infer("m", "s", b"image")
 
 
-def test_cloud_route_csrf_and_host_guards():
+def test_cloud_route_csrf_and_host_guards(tmp_path):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from fieldbook_sync.cloud_review import build_router
 
     app = FastAPI()
-    app.include_router(build_router(lambda: None))
+    app.include_router(build_router(lambda: None, app_root=tmp_path / "install"))
     with TestClient(app, base_url="http://127.0.0.1") as client:
         assert client.post("/api/chatgpt/signin", json={}).status_code == 403
         assert (
@@ -387,10 +387,16 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
             return {"started": True}
 
     monkeypatch.setattr(cloud_review, "ChatGPTAuth", Auth)
-    monkeypatch.setattr(ocr_local, "run_paddle_page", lambda *a, **k: {})
+
+    def read_local(page, app_root, timeout):
+        assert app_root == tmp_path / "install"
+        assert page.image_path == str(path)
+        return {"results": [{"views": [{"block_content": "001A 1.83"}]}]}
+
+    monkeypatch.setattr(ocr_local, "run_paddle_page", read_local)
     monkeypatch.setattr(cloud_review, "request", lambda *a, **k: pytest.fail("Preview uploaded"))
     app = FastAPI()
-    app.include_router(cloud_review.build_router(lambda: runtime))
+    app.include_router(cloud_review.build_router(lambda: runtime, app_root=tmp_path / "install"))
     with TestClient(app, base_url="http://127.0.0.1") as client:
         csrf = client.get("/api/chatgpt/status").json()["csrf"]
         headers = {"X-SurveySync-AI": csrf}
@@ -403,6 +409,7 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
         )
         assert response.status_code == 200, response.text
         p = response.json()
+        assert p["local_ocr_available"] and p["local_ocr_status"] == "available"
         assert response.headers["cache-control"] == "no-store"
         prepared = base64.b64decode(p["image_png"])
         assert len(prepared) == p["bytes"]
@@ -424,7 +431,9 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
             lambda self, model, access, image: actual.append(image) or result(),
         )
         approved = {"page_id": "page", "approval_token": p["approval_token"], "approved": True}
-        assert client.post("/api/chatgpt/review", json=approved, headers=headers).status_code == 200
+        reviewed = client.post("/api/chatgpt/review", json=approved, headers=headers)
+        assert reviewed.status_code == 200
+        assert reviewed.json()["entries"][0]["comparison"] == "agreement"
         assert actual == [prepared]
         runtime.storage.root = tmp_path / "other"
         runtime.storage.root.mkdir()
@@ -567,7 +576,7 @@ def test_project_switch_rebinds_catalog_preview_and_approval(tmp_path, monkeypat
     monkeypatch.setattr(cloud_review, "request", lambda *a, **k: pytest.fail("Unapproved upload"))
     current = project("first")
     app = FastAPI()
-    app.include_router(cloud_review.build_router(lambda: current))
+    app.include_router(cloud_review.build_router(lambda: current, app_root=tmp_path / "install"))
     with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = {"X-SurveySync-AI": client.get("/api/chatgpt/status").json()["csrf"]}
         prepared = client.post(
@@ -585,3 +594,44 @@ def test_project_switch_rebinds_catalog_preview_and_approval(tmp_path, monkeypat
             },
         )
         assert attempted.status_code == 400 and "project changed" in attempted.json()["detail"]
+
+
+def test_measurement_phrases_are_exact_page_evidence():
+    data = result()
+    data.entries[0].measurements = ["Dip=2.10", '8" PVC', "AZ=45°", "AZ=to 902"]
+    page = '001A\nDip = 2.10\n8 " PVC\nAZ=45°\nAZ = to 902'
+    checked = cross_validate(data, page)
+    row = checked["entries"][0]
+    assert row["measurements_in_local_ocr"] == data.entries[0].measurements
+    assert checked["comparison_scope"] == "page_text_only"
+    assert row["comparison"] == "agreement"
+    assert row["review_required"] and checked["review_required"]
+    wrong = '001A\nDip=2.101\n18" PVC\nAZ=145°\nAZ=to 9021'
+    assert cross_validate(data, wrong)["entries"][0]["measurements_in_local_ocr"] == []
+    data.entries[0].measurements = ['8" PVC', '8" PVC']
+    for evidence in ['001A 8" PVC', '001A 8"\nPVC']:
+        assert cross_validate(data, evidence)["entries"][0]["comparison"] != "agreement"
+    assert cross_validate(data, '001A 8" PVC 8" PVC')["entries"][0]["comparison"] == "agreement"
+
+
+def test_no_text_is_not_a_disagreement(monkeypatch, tmp_path):
+    from fieldbook_sync import cloud_review, ocr_local
+
+    monkeypatch.setattr(ocr_local, "run_paddle_page", lambda *a, **k: {})
+    assert cloud_review._local_preview(None, tmp_path) == ("", "no_text")
+    checked = cross_validate(result(), "  ")
+    assert not checked["local_ocr_available"]
+    assert checked["entries"][0]["comparison"] == "local_ocr_unavailable"
+    assert checked["entries"][0]["review_required"]
+
+    def failed(*args, **kwargs):
+        raise RuntimeError("private project name and secret paths")
+
+    monkeypatch.setattr(ocr_local, "run_paddle_page", failed)
+    assert cloud_review._local_preview(None, tmp_path) == ("", "missing_runtime")
+    python = ocr_local.paddle_python_path(tmp_path)
+    python.parent.mkdir(parents=True)
+    python.touch()
+    assert cloud_review._local_preview(None, tmp_path) == ("", "missing_bridge")
+    (tmp_path / "paddle_bridge.py").touch()
+    assert cloud_review._local_preview(None, tmp_path) == ("", "worker_error")

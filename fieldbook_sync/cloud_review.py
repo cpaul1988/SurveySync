@@ -30,27 +30,68 @@ class NoteResult(BaseModel):
     entries: list[Reading] = Field(max_length=1000)
 
 
+def _local_preview(page, app_root):
+    """Keep worker errors private and expose only fixed status codes."""
+    from .ocr_local import run_paddle_page, paddle_python_path, paddle_bridge_path
+    from .evidence_pipeline import paddle_payload_text
+
+    try:
+        text = paddle_payload_text(run_paddle_page(page, app_root, timeout=90))
+        return text, "available" if text.strip() else "no_text"
+    except subprocess.TimeoutExpired:
+        return "", "timeout"
+    except (*SAFE_ERRORS, subprocess.SubprocessError):
+        if not paddle_python_path(app_root).is_file():
+            return "", "missing_runtime"
+        if not paddle_bridge_path(app_root).is_file():
+            return "", "missing_bridge"
+        return "", "worker_error"
+
+
+def _phrase(text):
+    # Retain decimal precision, signs, punctuation and units. Normalize spacing
+    # without joining adjacent words or separate OCR lines.
+    return " ".join(re.findall(r"[\w.+-]+|[^\s]", text))
+
+
 def cross_validate(result, local_text):
-    """Exact IDs and numeric tokens are advisory comparisons, never corrections."""
+    """Check page evidence only. Matching text does not establish pipe ownership."""
+    available = bool(local_text.strip())
     tokens = set(re.findall(r"[\w.+-]+", local_text))
+    lines = "\n".join(" " + _phrase(line) + " " for line in local_text.splitlines())
     records = []
     for entry in result.entries:
         row = entry.model_dump()
         row["point_id_in_local_ocr"] = bool(entry.point_id) and entry.point_id in tokens
-        row["measurements_in_local_ocr"] = [m for m in entry.measurements if m in tokens]
+        matches = []
+        occurrences = {}
+        for value in entry.measurements:
+            phrase = _phrase(value)
+            if not phrase or len(value.splitlines()) != 1:
+                continue
+            # Do not count a single occurrence twice within one reading.
+            start = lines.find(" " + phrase + " ", occurrences.get(phrase, 0))
+            if start >= 0:
+                occurrences[phrase] = start + len(phrase) + 1
+                matches.append(value)
+        row["measurements_in_local_ocr"] = matches
         row["review_required"] = True
-        row["comparison"] = (
-            "agreement"
-            if row["point_id_in_local_ocr"]
+        if not available:
+            row["comparison"] = "local_ocr_unavailable"
+        elif (
+            row["point_id_in_local_ocr"]
             and entry.measurements
             and not entry.uncertainty.strip()
-            and len(row["measurements_in_local_ocr"]) == len(entry.measurements)
-            else "disagreement_or_missing_local_evidence"
-        )
+            and len(matches) == len(entry.measurements)
+        ):
+            row["comparison"] = "agreement"
+        else:
+            row["comparison"] = "disagreement_or_missing_local_evidence"
         records.append(row)
     return {
         "entries": records,
-        "local_ocr_available": bool(local_text.strip()),
+        "local_ocr_available": available,
+        "comparison_scope": "page_text_only",
         "review_required": True,
     }
 
@@ -219,7 +260,7 @@ class ReviewService:
         return NoteResult.model_validate_json("".join(chunks))
 
 
-def build_router(current_runtime):
+def build_router(current_runtime, *, app_root: Path):
     """Resolve the active runtime under the existing project request lease.
 
     Opening another project replaces the entire Runtime, including its storage.
@@ -348,17 +389,12 @@ def build_router(current_runtime):
     def preview(body: Preview):
         def prepare():
             page, image, project = page_data(body.page_id)
-            # Run/read the existing local OCR cache before any image upload.
-            from .ocr_local import run_paddle_page
-            from .evidence_pipeline import paddle_payload_text
-
-            try:
-                local = paddle_payload_text(run_paddle_page(page, Path(project), timeout=90))
-            except (*SAFE_ERRORS, subprocess.SubprocessError):
-                local = ""
+            # The project owns the input image, never the Python runtime or worker.
+            local, ocr_status = _local_preview(page, app_root)
             result = service.preview(project, body.page_id, image, local, body.model)
             return result | {
                 "local_ocr_available": bool(local.strip()),
+                "local_ocr_status": ocr_status,
                 "image_png": base64.b64encode(image).decode("ascii"),
             }
 
