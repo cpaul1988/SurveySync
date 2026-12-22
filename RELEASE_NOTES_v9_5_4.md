@@ -1,3 +1,10 @@
+# SurveySync 9.5.4-beta.3 — Windows test candidate
+
+- Import both ends of a pipe in the same planar survey grid. Review explicit destination references in FieldBookSync, then check written and calculated angles separately.
+- Use Analysis Engine → Grid azimuths → Recalculate a saved review locally for earlier JSON. This operation sends no data to a provider. Check the active project before using a saved review.
+- Preview uses the installed OCR worker. Whole measurement phrases are compared on a single OCR line. Human verification is still required.
+- Public update channels remain paused. This build requires fresh Windows and Defender evidence. The upgrade fixture uses the preceding version label on the current source and is not the previously distributed installer.
+
 # SurveySync 9.5.4-beta.2 — Windows test candidate
 
 - Open FieldBookSync → Analysis Engine → ChatGPT plan connection for optional single-page review. Check the page image, account and model before approval. The cloud service can use plan allowance or existing credits. Automatic processing stays local.

@@ -172,7 +172,8 @@ from .release_identity import installed_release_id
 SURVEYSYNC_RELEASE_NOTES_ID = installed_release_id(__version__)
 
 SURVEYSYNC_RELEASE_NOTES = [
-    "9.5.4-beta.2 combines Defender scans, safer imports, local pipe review and optional ChatGPT page review.",
+    "9.5.4-beta.3 calculates grid azimuths for explicit destination points and keeps written angles separate.",
+    "Recalculate saved review JSON locally in FieldBookSync. OCR preview uses the installed PaddleOCR worker.",
     "Launchers use pinned Go 1.27.2 and embed SurveySync product/version/icon resources.",
     "Active, freshly updated Microsoft Defender must scan the signed launchers and final installer.",
     "Artifact hashes and scanner logs are retained and checked before packaging or release.",

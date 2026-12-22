@@ -39,19 +39,27 @@ def _structures_csv(results: Iterable[ResultRecord]) -> str:
     return out.getvalue()
 
 
-def _pipes_csv(results: Iterable[ResultRecord]) -> str:
+def _pipes_csv(results: Iterable[ResultRecord], *, state=None) -> str:
+    from .azimuths import SurveyGrid
+
+    grid = SurveyGrid(state)
     out = io.StringIO(newline="")
     writer = csv.writer(out)
     writer.writerow([
         "PointID", "PipeIndex", "Dip", "DipRaw", "InvertElevation", "DiameterIn", "DiameterRaw",
-        "Material", "AzimuthDeg", "AzimuthRaw", "ConnectedPointID", "ConnectionScore", "QCFlags", "Notes"
+        "Material", "AzimuthDeg", "AzimuthRaw", "ConnectedPointID", "ConnectionScore", "QCFlags", "Notes",
+        "ReferencedPointID", "CalculatedGridAzimuthDeg", "GridAzimuthStatus"
     ])
     for r in results:
         for i, p in enumerate(r.pipes, start=1):
+            target, angle, status = "", None, ""
+            if p.connected_point_raw:
+                target, angle, status = grid.explicit(r.point_id, p.connected_point_raw, destination_field=True)
             writer.writerow([
                 r.point_id, i, _fmt(p.dip), p.dip_raw or "", _fmt(p.invert_elevation), _fmt(p.diameter_in), p.diameter_raw or "",
                 p.material or "", _fmt(p.azimuth_deg), p.azimuth_raw or "", p.connected_point_id or "",
                 _fmt(p.connection_score), " | ".join(p.qc_flags), p.notes or "",
+                target, _fmt(angle), status,
             ])
     return out.getvalue()
 
@@ -396,7 +404,7 @@ def create_export_zip(state: AppState, export_dir: Path) -> Path:
             for shp in shp_files:
                 zf.write(shp, f"shapefile/{shp.name}")
             zf.writestr("structures.csv", _structures_csv(state.results).encode("utf-8-sig"))
-            zf.writestr("pipes.csv", _pipes_csv(state.results).encode("utf-8-sig"))
+            zf.writestr("pipes.csv", _pipes_csv(state.results, state=state).encode("utf-8-sig"))
             zf.writestr("network_connections.csv", _network_csv(state).encode("utf-8-sig"))
             zf.writestr("review_queue.csv", _review_csv(state).encode("utf-8-sig"))
             zf.writestr("arcgis_xy_import.csv", _arcgis_csv(state.results).encode("utf-8-sig"))

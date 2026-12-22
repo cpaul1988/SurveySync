@@ -6,10 +6,10 @@
   "candidate_branch": "feature/fieldbook-chatgpt-sign-in",
   "feedback": {
     "checked_before_build": true,
-    "checked_utc": "2026-12-21T07:08:35Z",
+    "checked_utc": "2026-12-22T00:21:41Z",
     "intake_count": 18,
     "latest_intake": "FBR-0018",
-    "notes": "Checked Intake and Form Responses 1 before integration packaging. 18 intake records through FBR-0018. No raw responses beyond the header."
+    "notes": "Before beta.3 packaging, Intake ended at FBR-0018. Form Responses 1 contained only the header."
   },
   "qa": {
     "status": "Security evidence and independent Windows acceptance required. No claim of vendor false-positive clearance.",
@@ -35,18 +35,18 @@
       "lint": "Ruff E9,F passed",
       "scope": "Confirmed profile semantics, legacy built-in loading, complete prompt delivery, cache separation, and preserved custom/example data. No new geometry or real-model acceptance; hosted follow-up validation is separate."
     },
-    "account_acceptance": "Live eligible account, credit settings, synthetic handwritten image and workstation verification pending. No automatic upload."
+    "account_acceptance": "This build requires independent Windows and account testing. Local azimuth calculations do not send coordinates to the provider."
   },
   "release": {
     "published": false,
     "require_exact_tested_installer": true
   },
-  "release_id": "9.5.4-beta.2",
+  "release_id": "9.5.4-beta.3",
   "security": {
     "defender_required": true,
     "go_version": "1.27.2",
     "blocked_release": "9.5.3-beta.1",
     "vendor_clearance": false
   },
-  "scope": "Combined Windows repair, P0 import safeguards, relationship review and optional ChatGPT single-page review. Update feeds remain held."
+  "scope": "FieldBook grid azimuths, local recalculation, OCR preview and comparison fixes. Public update channels remain held."
 }

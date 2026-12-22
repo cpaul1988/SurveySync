@@ -1,7 +1,7 @@
 #define MyAppName "SurveySync"
 #define MyAppVersion "9.5.4"
 #ifndef MyReleaseID
-  #define MyReleaseID "9.5.4-beta.2"
+  #define MyReleaseID "9.5.4-beta.3"
 #endif
 #define MyAppPublisher "Clever Bird Development"
 #define MyAppURL "https://github.com/cpaul1988/SurveySync"

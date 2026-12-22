@@ -405,6 +405,36 @@ def build_router(current_runtime, *, app_root: Path):
         page_id: str
         approved: StrictBool = False
 
+    from .azimuths import SurveyGrid, review_directions
+
+    class LocalEntry(BaseModel):
+        point_id: str = Field(max_length=100)
+        measurements: list[str] = Field(default_factory=list, max_length=100)
+        text: str = Field(default="", max_length=4000)
+
+    class LocalReview(BaseModel):
+        entries: list[LocalEntry] = Field(max_length=1000)
+
+    def current_grid():
+        storage = current_runtime().storage
+        with storage.lock:
+            return SurveyGrid(storage.state)
+
+    @router.post("/azimuths")
+    def recalculate(body: LocalReview):
+        # No provider, credentials or upload approval needed for existing notes.
+        return review_directions([e.model_dump() for e in body.entries], current_grid())
+
+    class LocalPipe(BaseModel):
+        source: str = Field(max_length=100)
+        destination: str = Field(max_length=200)
+
+    @router.post("/pipe-azimuth")
+    def pipe_azimuth(body: LocalPipe):
+        grid = current_grid()
+        target, deg, status = grid.explicit(body.source, body.destination, destination_field=True)
+        return {"to_point": target, "calculated_deg": deg, "status": status, "basis": grid.basis}
+
     @router.post("/review")
     def review(body: Approve):
         def run():
@@ -413,7 +443,13 @@ def build_router(current_runtime, *, app_root: Path):
                 item = service.pending.get(body.approval_token)
                 if not item or item["page_id"] != body.page_id:
                     raise ConnectionError("Approval does not match the page.")
-            return service.run(body.approval_token, project, image, body.approved)
+            result = service.run(body.approval_token, project, image, body.approved)
+            # Bind geometry after cache lookup. Coordinates never enter the AI payload
+            # or the transcription cache, even when the survey file is replaced.
+            if result.get("entries"):
+                directions = review_directions(result["entries"], current_grid())
+                return result | {"azimuths": directions}
+            return result
 
         return safe(run)
 

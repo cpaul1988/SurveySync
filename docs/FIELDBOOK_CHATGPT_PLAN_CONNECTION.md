@@ -7,7 +7,7 @@ Draft implementation on PR #29. Local Automatic/Hybrid/OCR behavior and legacy c
 1. Open a project and Analysis Engine settings. Choose Check connection, then Continue with ChatGPT. An unlocked native OS vault is required; plaintext credential backends are rejected.
 2. The system browser runs the official OpenAI public-client registration/sign-in flow. Sign-in sends no field-book pages. Choose a saved registration or add an account. Identity and ChatGPT plan permission are checked separately.
 3. Load account models and local pages. Choose a model that accepts images and the exact page to review. Unsupported model requests fall back locally rather than changing model/provider.
-4. Prepare the preview: local Paddle OCR runs first (or reads its cache). The preview displays the exact PNG after removing embedded metadata. It identifies the page, provider, model, encoded image size, cache state and whether local OCR is available. The cloud receives only the selected re-encoded image and a fixed transcription instruction, not the project, OCR transcript or original filename.
+4. Prepare the preview: the installed PaddleOCR worker runs first. The preview displays the exact PNG after removing embedded metadata. It identifies the page, provider, model, encoded image size, cache state and whether local OCR is available. The cloud receives only the selected re-encoded image and a fixed transcription instruction, not the project, OCR transcript or original filename.
 5. Review ChatGPT app usage/credit limits. Check the explicit upload-and-usage approval box and submit. Approval is single-use, lasts five minutes, and binds project root, page ID/content, account and model. Page/account/model changes require a new preview.
 6. Inspect the JSON second opinion and exact-token OCR comparison. Every entry requires human review, including apparent agreement. Agreement only indicates matching tokens on the page. Check ownership, units and relationships against the original. Uncertain or empty measurement lists do not qualify as agreement. Missing OCR is explicitly flagged. No coordinate, PointID, rod correction or computed value is applied automatically.
 
@@ -45,3 +45,11 @@ Sources reviewed December 15, 2026:
 - https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
 - https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt
 - https://aistudio.google.com/docs/billing
+
+## Grid azimuths
+
+Load the source and destination through FieldBookSync survey import using eastings and northings in the same planar grid. Explicit references such as AZ=to 456 generate a separate calculated direction clockwise from positive northing. The result is in decimal degrees from 0 up to 360 exclusive. The number in AZ=to 456 is a PointID. A written angle such as AZ=130° stays a separate observation. A reverse reference is a topology check only.
+
+When no CRS is assigned, the calculator assumes local planar coordinates. Do not use latitude and longitude. A known geographic CRS, missing point, conflicting import, self-reference or zero length leaves the calculation blank. The automatic preview appears on fresh and cached page reviews. Local recalculation uses the current survey and never writes the approved records. To reuse a prior response, confirm the active project, expand **Recalculate a saved review locally**, paste the full JSON and click **Calculate locally**.
+
+For an edited pipe enter the target in **Written destination PointID**. The read-only calculated value updates independently of the written angle. The project ZIP includes both values in pipes.csv for recorded pipes.

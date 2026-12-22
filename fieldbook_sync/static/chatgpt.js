@@ -5,6 +5,7 @@
   let csrf = '', preview = null, timer = null, revision = 0, expires = null, canSignIn = true;
   function invalidate() {
     ++revision;
+    el('surveyAzimuths').replaceChildren();
     clearTimeout(expires);
     preview = null;
     el('chatgptImage').hidden = true;
@@ -40,6 +41,94 @@
     if (status.pending) timer = setTimeout(() => refresh().catch(showError), 1500);
     return status;
   }
+  const reasons = {
+    missing_id: 'Check the PointID', self_reference: 'Same PointID at both ends',
+    no_survey_points: 'Import survey points', coincident_points: 'Coincident coordinates',
+    missing_source: 'Source point missing', missing_target: 'Destination point missing',
+    duplicate_source: 'Conflicting source PointID', duplicate_target: 'Conflicting destination PointID',
+    invalid_source_coordinates: 'Check source coordinates', invalid_target_coordinates: 'Check destination coordinates',
+    non_projected_crs: 'Use projected eastings and northings', unknown_crs: 'Check the coordinate system',
+    invalid_baseline: 'Invalid coordinate difference', unclear_reference: 'Check reference or written angle'
+  };
+  const degrees = angle => Number.isFinite(angle) ? (Number(angle.toFixed(4)) % 360).toFixed(4) + '°' : '—';
+  const basisLabel = basis => basis === 'local_grid' ? 'Local grid assumed. Verify axes and units.' :
+    basis === 'projected_grid' ? 'Projected grid north.' : 'Verify the coordinate system.';
+  function renderDirections(data) {
+    const host = el('surveyAzimuths');
+    host.replaceChildren();
+    if (!data) return;
+    if (!data.rows.length) { host.textContent = 'No labeled azimuths found.'; return; }
+    const note = document.createElement('p');
+    note.className = 'hint';
+    note.textContent = basisLabel(data.basis) + ' Angles run clockwise from north. Check each point and pipe against the original.';
+    const table = document.createElement('table');
+    table.style.width = '100%';
+    const header = table.createTHead().insertRow();
+    for (const title of ['From', 'To', 'Note', 'Written', 'Calculated', 'Check']) {
+      const th = document.createElement('th');
+      th.scope = 'col'; th.textContent = title; header.append(th);
+    }
+    const body = table.createTBody();
+    for (const r of data.rows) {
+      const row = body.insertRow();
+      const check = r.status === 'calculated' ? (r.reverse_reference_present ? 'Reverse reference found' : 'One way') :
+        r.status === 'written' ? 'As recorded' : reasons[r.status] || 'Review';
+      const values = [r.from_point || '—', r.to_point || '—', r.raw,
+        r.written_deg == null ? '—' : r.written_deg + '°', degrees(r.calculated_deg), check];
+      for (const value of values) row.insertCell().textContent = value;
+    }
+    host.append(note, table);
+  }
+
+  // Reuse a previous transcription without calling a provider or sending an image.
+  async function localCall(path, body) {
+    if (!csrf) csrf = (await call('status')).csrf;
+    return call(path, body);
+  }
+  action('recheckAzimuths', async () => {
+    const saved = el('savedReviewJson').value.trim() || el('chatgptReviewResult').textContent;
+    let entries;
+    try { entries = JSON.parse(saved).entries; } catch { entries = null; }
+    if (!Array.isArray(entries) || !entries.length) {
+      el('surveyAzimuths').textContent = 'Paste a review with an entries list first.';
+      return;
+    }
+    invalidate();
+    const current = revision;
+    const data = await localCall('azimuths', {entries: entries.map(({point_id, text, measurements}) =>
+      ({point_id, text, measurements}))});
+    if (current !== revision) return;
+    renderDirections(data);
+    el('chatgptReviewResult').textContent = JSON.stringify({...JSON.parse(saved), azimuths: data}, null, 2);
+  });
+  el('savedReviewJson').addEventListener('input', invalidate);
+
+  // The separate read-only preview never populates the written angle field.
+  const requests = new WeakMap();
+  function updatePipe(input) {
+    const output = input.closest('.pipe-card').querySelector('.p-grid');
+    const origin = el('editPointId') || el('manualPointId');
+    const source = origin?.value.trim(), destination = input.value.trim();
+    clearTimeout(requests.get(input));
+    output.textContent = '';
+    if (!source || !destination) return;
+    const task = setTimeout(async () => {
+      const active = () => input.isConnected && requests.get(input) === task &&
+        origin.value.trim() === source && input.value.trim() === destination;
+      try {
+        const r = await localCall('pipe-azimuth', {source, destination});
+        if (active()) output.textContent = 'Grid azimuth · ' + (r.status === 'calculated' ?
+          degrees(r.calculated_deg) + ' · ' + basisLabel(r.basis) : reasons[r.status] || 'Review');
+      } catch { if (active()) output.textContent = 'Grid azimuth unavailable'; }
+    }, 220);
+    requests.set(input, task);
+  }
+  function refreshPipes() { document.querySelectorAll('#modalBody .p-to').forEach(updatePipe); }
+  document.addEventListener('survey-pipes-ready', refreshPipes);
+  document.addEventListener('input', e => {
+    if (e.target.matches('.p-to')) updatePipe(e.target);
+    else if (e.target.matches('#editPointId, #manualPointId')) refreshPipes();
+  });
   function showError(error) { el('chatgptPlanNotice').textContent = error.message; }
   function action(id, fn) {
     el(id).addEventListener('click', async () => {
@@ -110,6 +199,9 @@
     invalidate();
     const current = revision;
     const result = await call('review', {approval_token: selected.approval_token, page_id: selected.page_id, approved: true});
-    if (current === revision) el('chatgptReviewResult').textContent = JSON.stringify(result, null, 2);
+    if (current !== revision) return;
+    el('savedReviewJson').value = '';
+    renderDirections(result.azimuths);
+    el('chatgptReviewResult').textContent = JSON.stringify(result, null, 2);
   });
 })();
