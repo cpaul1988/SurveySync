@@ -747,8 +747,11 @@ def _run_paddle_views(
                 pass
 
 
-def run_paddle_page(page: FieldBookPage, app_root: Path, timeout: int = 900) -> dict:
-    return {"ok": True, "results": run_paddle_pages([page], app_root, timeout=timeout)}
+def run_paddle_page(page: FieldBookPage, app_root: Path, timeout: int = 900, *,
+                    cache_dir=None, cancel_check=None) -> dict:
+    return {"ok": True, "results": run_paddle_pages(
+        [page], app_root, timeout=timeout, cache_dir=cache_dir, cancel_check=cancel_check
+    )}
 
 
 def _edit_distance_at_most_one(a: str, b: str) -> bool:

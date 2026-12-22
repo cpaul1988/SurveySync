@@ -2,14 +2,14 @@
   "product": "SurveySync",
   "version": "9.5.4",
   "build_type": "security-release-candidate",
-  "baseline": "9.5.3 + Defender incident containment",
-  "candidate_branch": "feature/fieldbook-chatgpt-sign-in",
+  "baseline": "9.5.4-beta.3",
+  "candidate_branch": "fix/fieldbook-preview-progress",
   "feedback": {
     "checked_before_build": true,
-    "checked_utc": "2026-12-22T00:21:41Z",
+    "checked_utc": "2026-12-22T01:06:25Z",
     "intake_count": 18,
     "latest_intake": "FBR-0018",
-    "notes": "Before beta.3 packaging, Intake ended at FBR-0018. Form Responses 1 contained only the header."
+    "notes": "Before beta.4 packaging, Intake ended at FBR-0018. Form Responses 1 contained only the header."
   },
   "qa": {
     "status": "Security evidence and independent Windows acceptance required. No claim of vendor false-positive clearance.",
@@ -41,12 +41,12 @@
     "published": false,
     "require_exact_tested_installer": true
   },
-  "release_id": "9.5.4-beta.3",
+  "release_id": "9.5.4-beta.4",
   "security": {
     "defender_required": true,
     "go_version": "1.27.2",
     "blocked_release": "9.5.3-beta.1",
     "vendor_clearance": false
   },
-  "scope": "FieldBook grid azimuths, local recalculation, OCR preview and comparison fixes. Public update channels remain held."
+  "scope": "Progressive local preview, action feedback and bounded OCR. Stable remains on the previously verified build."
 }

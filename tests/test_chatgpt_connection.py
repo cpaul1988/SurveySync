@@ -388,7 +388,7 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
 
     monkeypatch.setattr(cloud_review, "ChatGPTAuth", Auth)
 
-    def read_local(page, app_root, timeout):
+    def read_local(page, app_root, timeout, **options):
         assert app_root == tmp_path / "install"
         assert page.image_path == str(path)
         return {"results": [{"views": [{"block_content": "001A 1.83"}]}]}
@@ -404,9 +404,18 @@ def test_ui_routes_validate_payloads_and_preview_local_only(tmp_path, monkeypatc
             "started": True
         }
         assert client.get("/api/chatgpt/pages").json()["pages"][0]["id"] == "page"
+        with monkeypatch.context() as ctx:
+            ctx.setattr(ocr_local, "run_paddle_page", lambda *a, **kw: pytest.fail("Early OCR"))
+            payload = {"page_id": "page", "model": "m"}
+            assert client.post("/api/chatgpt/preview-image", json=payload).status_code == 403
+            early = client.post("/api/chatgpt/preview-image", json=payload, headers=headers)
+            assert early.status_code == 200
+            assert set(early.json()) == {"page_id", "image_png"}
+            assert early.headers["cache-control"] == "no-store"
         response = client.post(
             "/api/chatgpt/preview", json={"page_id": "page", "model": "m"}, headers=headers
         )
+        assert early.json()["image_png"] == response.json()["image_png"]
         assert response.status_code == 200, response.text
         p = response.json()
         assert p["local_ocr_available"] and p["local_ocr_status"] == "available"
@@ -635,3 +644,17 @@ def test_no_text_is_not_a_disagreement(monkeypatch, tmp_path):
     assert cloud_review._local_preview(None, tmp_path) == ("", "missing_bridge")
     (tmp_path / "paddle_bridge.py").touch()
     assert cloud_review._local_preview(None, tmp_path) == ("", "worker_error")
+
+
+def test_preview_uses_project_cache_and_bounds_worker(monkeypatch, tmp_path):
+    from fieldbook_sync import cloud_review, ocr_local
+
+    cache = tmp_path / "job" / "ocr_cache_v1"
+
+    def simulate(page, app_root, timeout, *, cache_dir, cancel_check):
+        assert app_root == tmp_path / "install" and timeout == 90
+        assert cache_dir == cache and not cancel_check()
+        raise ocr_local.PaddleCancelled("sensitive input path")
+
+    monkeypatch.setattr(ocr_local, "run_paddle_page", simulate)
+    assert cloud_review._local_preview(None, tmp_path / "install", cache) == ("", "timeout")

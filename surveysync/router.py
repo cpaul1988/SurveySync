@@ -172,10 +172,10 @@ from .release_identity import installed_release_id
 SURVEYSYNC_RELEASE_NOTES_ID = installed_release_id(__version__)
 
 SURVEYSYNC_RELEASE_NOTES = [
-    "9.5.4-beta.3 calculates grid azimuths for explicit destination points and keeps written angles separate.",
+    "9.5.4-beta.4 displays the local page before OCR finishes and shows elapsed time and errors beside Prepare.",
     "Recalculate saved review JSON locally in FieldBookSync. OCR preview uses the installed PaddleOCR worker.",
     "Launchers use pinned Go 1.27.2 and embed SurveySync product/version/icon resources.",
-    "Active, freshly updated Microsoft Defender must scan the signed launchers and final installer.",
+    "Defender scans the launchers and installer. Keep Windows protection enabled.",
     "Artifact hashes and scanner logs are retained and checked before packaging or release.",
     "FBR-0018 project identity, shared themes and persistent FieldBook module switching are retained.",
     "Security holds fail closed. A scan pass is not a Microsoft false-positive determination.",

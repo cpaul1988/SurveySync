@@ -1,3 +1,11 @@
+# SurveySync 9.5.4-beta.4 — FieldBookSync preview
+
+Select your model and page, then choose **Prepare upload preview and local OCR**. An elapsed timer shows progress. You can see the selected image while OCR runs locally. Errors appear next to Prepare. The approval box stays locked until the returned image matches the local preview. Review the final status before approving any upload.
+
+Local browser tests used a synthetic page and simulated OCR. They covered early rendering, selection changes, unavailable files and errors without uploading data. Windows installer testing and Defender evidence are recorded separately. The installer is unsigned. Do not disable Windows protection.
+
+## Earlier builds
+
 # SurveySync 9.5.4-beta.3 — Windows test candidate
 
 - Import both ends of a pipe in the same planar survey grid. Review explicit destination references in FieldBookSync, then check written and calculated angles separately.
