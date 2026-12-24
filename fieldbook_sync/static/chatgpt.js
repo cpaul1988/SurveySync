@@ -187,7 +187,7 @@
   action('chatgptPreview', async () => {
     invalidate();
     const current = revision, model = el('chatgptModel').value, page_id = el('chatgptPage').value;
-    if (!model || !page_id) throw new Error('Click Load account models and local pages, then select a model and page.');
+    if (!model || !page_id) throw new Error('Choose Load models & pages, then select a model and page.');
     const image = el('chatgptImage');
     const controller = new AbortController();
     pendingPreview = controller;
@@ -261,9 +261,11 @@
     const selected = preview;
     invalidate();
     const current = revision;
+    report(selected.cached ? 'Opening saved review…' : 'Sending approved page for review…');
     const result = await call('review', {approval_token: selected.approval_token, page_id: selected.page_id, approved: true});
     if (current !== revision) return;
     el('savedReviewJson').value = '';
+    report('Review ready. Compare these suggestions with your field notes.');
     renderDirections(result.azimuths);
     el('chatgptReviewResult').textContent = JSON.stringify(result, null, 2);
   });

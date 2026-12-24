@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/surveysync-static/fieldbook-standard.css?v=9.5.4-beta.4">
   <link rel="stylesheet" href="/surveysync-static/fieldbook_host.css?v=9.5.4-beta.4">
   <link rel="stylesheet" href="/surveysync-static/theme-branding.css?v=9.5.4-beta.4">
+  <link rel="stylesheet" href="/static/guide.css?v=9.5.4-beta.4">
 </head>
 <body class="fieldbook-workspace">
 <div id="startupSplash" class="startup-splash hide" aria-hidden="true" style="display:none"><span class="ss-brand-marks ss-brand-splash" data-ss-brand="splash"><img class="ss-brand-globe" id="startupBrandLogo" src="/surveysync-static/surveysync_globe.svg" alt="SurveySync globe"><img class="ss-client-logo" src="/static/edsi_mark.png" alt="EDSI" title="EDSI theme"></span></div>
@@ -79,8 +80,8 @@
       <button class="nav-btn" data-tab="batch"><span class="nav-ico">≡</span><span>Batch Queue</span><kbd>5</kbd></button>
       <div class="nav-label">CONFIGURE</div>
       <button class="nav-btn" data-tab="profiles"><span class="nav-ico">▤</span><span>Code Profiles</span></button>
-      <button class="nav-btn" data-tab="training"><span class="nav-ico">◎</span><span>Field Note Trainer</span></button>
-      <button class="nav-btn" data-tab="engine"><span class="nav-ico">✦</span><span>Analysis Engine</span></button>
+      <button class="nav-btn" data-tab="training"><span class="nav-ico">◎</span><span>Teach SurveySync</span></button>
+      <button class="nav-btn" data-tab="engine"><span class="nav-ico">✦</span><span>Processing settings</span></button>
       <button class="nav-btn" data-tab="history"><span class="nav-ico">↶</span><span>History</span></button>
     </nav>
 
@@ -143,14 +144,32 @@
 
     <main class="content">
       <section id="tab-dashboard" class="view active">
-        <div class="hero-row">
-          <div><div class="eyebrow">FIELD DATA. CONNECTED.</div><h1>Turn field books into reviewable survey data.</h1><p>Local OCR finds the target PointIDs, Qwen interprets only the relevant handwriting, and deterministic QA/QC decides what is safe to accept.</p></div>
-          <div class="hero-actions"><button id="analyzeHeroBtn" class="btn primary large">✦ Analyze Field Book</button><button class="btn secondary" data-jump="review">Open Review</button></div>
+        <div class="card" id="guide">
+          <div class="guide-row"><div class="eyebrow">FIELD BOOKS</div>
+            <button class="btn subtle" id="walkthrough">Quick tour</button>
+            <button class="btn secondary" id="folderPick">Choose job folder</button>
+            <input type="file" id="jobFolder" webkitdirectory multiple hidden>
+            <button class="btn subtle" id="goSettings">Processing settings</button>
+            <label class="check"><input type="checkbox" id="advancedView"> Advanced</label>
+          </div>
+          <ol id="guideSteps" aria-label="Job progress"></ol>
+          <div class="guide-row">
+            <div role="status" class="guide-message"><h2 id="nextTitle">Opening project…</h2><p id="nextHint"></p></div>
+            <button id="nextAction" class="btn primary" disabled>Loading…</button>
+            <button id="continueReview" class="btn secondary" hidden>Continue review</button>
+          </div>
+          <div id="guideError" role="alert"></div>
+          <div id="guideTools" class="guide-row">
+            <button id="goPaddle" class="btn subtle">Check local OCR</button>
+            <button id="goChat" class="btn subtle">Optional ChatGPT review</button>
+            <button id="goResume" class="btn secondary" hidden>Resume interrupted job</button>
+            <button id="analyzeHeroBtn" class="btn primary" disabled>Analyze field book</button>
+            <button class="btn secondary" data-jump="review">Open review</button>
+          </div>
         </div>
-
         <div id="metricCards" class="metric-grid"></div>
 
-        <div class="workflow-head"><div><div class="eyebrow">PROJECT SETUP</div><h2>Analysis pipeline</h2></div><div id="readinessChip" class="chip">Waiting for inputs</div></div>
+        <div class="workflow-head"><div><div class="eyebrow">PROJECT SETUP</div><h2>Project inputs</h2></div><div id="readinessChip" class="chip">Waiting for inputs</div></div>
         <div class="workflow-grid">
           <article class="card step-card" id="profileStep"><div class="step-head"><span class="step-no">01</span><span class="step-status">Required</span></div><h3>Client profile</h3><p>Code rules decide which raw survey points are structures.</p><select id="profileSelect" class="control"></select><button class="btn subtle" data-jump="profiles">Edit profile rules</button><div id="profileHint" class="hint"></div></article>
           <article class="card step-card" id="surveyStep"><div class="step-head"><span class="step-no">02</span><span class="step-status">Waiting</span></div><h3>Survey data</h3><p>Import TXT/CSV/TSV/PNEZD or Trimble Access JOB/JobXML with PointID, Northing, Easting, Elevation and Code.</p><label class="dropzone" id="surveyDropzone"><input id="surveyFiles" type="file" multiple accept=".txt,.csv,.tsv,.pnezd,.asc,.job,.jxl,.xml"/><span class="drop-icon">⇧</span><strong>Drop survey files here</strong><small id="surveyFileLabel">or click to browse · TXT, CSV, TSV, JOB, JXL</small></label><div class="row"><button id="importSurveyBtn" class="btn secondary grow">Import survey</button><button id="pointRangesBtn" class="btn subtle" title="Review every numeric PointID and recommend safe crew-allocation ranges">Point ranges</button><button id="surveyIssuesBtn" class="btn subtle">Issues</button><button id="rodBustBtn" class="btn subtle" title="Scan nearby elevations for likely round-increment rod height busts">Rod Height QC</button></div><div id="surveyImportProgress" class="import-progress hidden"><div class="progress-line"><span id="surveyImportStage">Waiting</span><strong id="surveyImportPercent">0%</strong></div><div class="progress"><div id="surveyImportBar"></div></div><small id="surveyImportDetail">No import running.</small></div><div id="surveyImportMsg" class="hint"></div></article>
@@ -174,6 +193,17 @@
 
       <section id="tab-review" class="view">
         <div class="view-head"><div><div class="eyebrow">RESULTS & QA/QC</div><h1>Review structures</h1><p>AI/OCR results are suggestions until the evidence is strong enough or a reviewer accepts the record.</p></div><div class="row export-actions"><button id="manualEntryBtn" class="btn primary">+ Manual Entry</button><button id="refreshResultsBtn" class="btn secondary">Refresh</button><a href="/api/export/geojson" class="btn subtle" title="Direct GeoJSON">GeoJSON</a><a href="/api/export/dxf" class="btn subtle" title="Direct CAD DXF">DXF</a><a href="/api/export/kml" class="btn subtle" title="KML stores projected survey XY as attributes until a CRS is assigned">KML</a><button id="arcgisExportBtn" class="btn secondary" title="Export Shapefiles to a folder and optionally add them to ArcGIS Pro or ArcMap 10.x">ArcGIS</button><a href="/api/export" class="btn primary">Export QA/GIS</a></div></div>
+        <div class="guide-row" id="reviewTools">
+          <label>Show <select class="control" id="focusFilter">
+            <option value="">All structures</option><option value="issues">Exceptions only</option>
+            <option value="dips">Missing dip measurements</option><option value="links">Unresolved pipe destinations</option>
+            <option value="photos">Missing page evidence</option><option value="todo">Awaiting acceptance</option>
+          </select></label>
+          <button id="reviewFirst" class="btn primary">Review next</button>
+          <button id="resetFilters" class="btn subtle">Clear filters</button>
+          <button id="checkPackage" class="btn secondary">Check before export</button>
+          <span id="remainingCount" role="status"></span>
+        </div>
         <div id="reviewMetrics" class="metric-grid compact"></div>
         <article class="card table-card">
           <div class="filter-row"><div class="search-field"><span>⌕</span><input id="resultSearch" placeholder="PointID, code, category…"/></div><span id="resultCountChip" class="chip">0 results</span><select id="statusFilter" class="control"><option value="">All statuses</option><option value="PENDING">PENDING OCR</option><option value="OCR_FOUND">OCR FOUND</option><option>YES</option><option>NO</option><option>CNA</option><option>CNL</option><option>REVIEW</option><option value="NOT_FOUND">NOT FOUND</option></select><select id="reviewFilter" class="control"><option value="">All review states</option><option>UNREVIEWED</option><option>ACCEPTED</option><option>EDITED</option><option>REJECTED</option></select><label class="toggle"><input id="qcOnly" type="checkbox"/><span></span>QC flags only</label></div>
@@ -243,7 +273,7 @@
       </section>
 
       <section id="tab-engine" class="view">
-        <div class="view-head"><div><div class="eyebrow">ANALYSIS ENGINE</div><h1>Private local intelligence</h1><p><b>Automatic — Best Local (Recommended)</b> is recommended. SurveySync uses Windows AI first when it is ready, then Microsoft Foundry Local or the proven SurveySync local stack. It never falls back to a paid/cloud provider automatically.</p></div><button id="saveSettingsBtn" class="btn primary">Save settings</button></div>
+        <div class="view-head"><div><div class="eyebrow">ANALYSIS ENGINE</div><h1>Processing settings</h1><p><b>Automatic — Best Local (Recommended)</b> is recommended. SurveySync uses Windows AI first when it is ready, then Microsoft Foundry Local or the proven SurveySync local stack. It never falls back to a paid/cloud provider automatically.</p></div><button id="saveSettingsBtn" class="btn primary">Save settings</button></div>
         <div class="engine-grid">
           <button class="engine-card selected" data-provider="auto"><span class="engine-icon">⊙</span><div><strong>Automatic — Best Local (Recommended)</strong><small>Recommended · Windows AI first · local fallbacks only</small></div><span class="engine-tag free">$0</span></button>
           <button class="engine-card" data-provider="hybrid"><span class="engine-icon">◆</span><div><strong>Hybrid Local</strong><small>Recommended · PaddleOCR + hardware-aware local vision</small></div><span class="engine-tag free">$0</span></button>
@@ -261,7 +291,7 @@
           <article class="card"><div class="card-head"><div><div class="eyebrow">LOCAL FIELD BOOK EXPERIMENT</div><h2>Text and pipe relationships</h2></div></div><p class="hint">Compare the existing block reader with Paddle text spotting. Both retain original-page coordinates. Pipe relationships remain in review while real pages are benchmarked.</p><div class="two-col"><label>Paddle reading mode<select id="ocrMode" class="control"><option value="blocks">Block parsing (default)</option><option value="spotting">Text spotting (local pilot)</option></select></label><label>Installed Paddle 1.6 model folder<input id="spottingModelDir" class="control" placeholder="Local PaddleOCR-VL-1.6-0.9B export folder" autocomplete="off"/></label></div><p class="hint">Spotting uses Hybrid Local or Paddle OCR and requires a complete model already on this PC. Saving checks its files. Original and grid-cleaned views have separate evidence, and spotting runs on CPU with one page in flight.</p><div class="row"><button id="exportFieldbookBenchmarkBtn" class="btn secondary">Export private benchmark run</button></div><p class="hint">The export contains the raw OCR and proposed pipe records with page hashes. Pair it with independently labeled pages using the FieldBook benchmark workflow.</p></article>
 <article class="card"><div class="card-head"><div><div class="eyebrow">PERFORMANCE ENGINE V2</div><h2>Accuracy-first acceleration</h2></div><span id="performanceStatus" class="status-pill good">Auto</span></div><label>Performance mode<select id="performanceMode" class="control"><option value="auto">Auto — Accuracy First (recommended)</option><option value="safe">Safe</option><option value="balanced">Balanced</option><option value="high">High Performance</option></select></label><div id="performanceSummary" class="hint">Detecting CPU, memory and GPU…</div><div id="gpuPerformanceSummary" class="hint"></div><div class="row"><button id="clearAnalysisCacheBtn" class="btn secondary">Clear analysis caches</button><span id="analysisCacheSummary" class="hint">No cache yet</span></div><p class="hint">Auto uses multicore page preparation, bounded RAM prefetch, Paddle high-performance inference when supported, GPU OCR when the Paddle GPU runtime is installed, persistent Paddle + Qwen caches, and conservative near-match routing. It never accepts a fuzzy PointID or skips the full-book fallback unless the exact target is visually confirmed.</p></article>
           <article class="card"><div class="card-head"><div><div class="eyebrow">RELIABILITY ENGINE</div><h2>Persistent jobs & recovery</h2></div><span id="reliabilityStatus" class="status-pill good">Ready</span></div><p id="reliabilitySummary" class="hint">Loading persistent job state…</p><div class="row"><button id="resumeJobBtn" class="btn primary" disabled>Resume interrupted job</button><button id="diagnosticBundleBtn" class="btn secondary">Create diagnostic ZIP</button></div><div class="row"><button id="jobHistoryBtn" class="btn secondary">Job history</button><button id="errorHistoryBtn" class="btn secondary">Error history</button></div><div class="row"><button id="validationBaselineBtn" class="btn secondary">Freeze reviewed baseline</button><button id="validationCompareBtn" class="btn secondary">Compare to baseline</button></div><p class="hint">Analysis jobs, page checkpoints and structured errors are stored in SQLite. Diagnostic bundles exclude field-book images, survey uploads, crops and API keys by default.</p></article>
-          <article class="card"><div class="card-head"><div><div class="eyebrow">CLOUD DISABLED</div><h2>Gemini</h2></div><span id="geminiStatus" class="status-pill">No key</span></div><label>API key<input id="geminiKey" disabled class="control" type="password" placeholder="Paste key for this session" autocomplete="off"/></label><label>Model<input id="geminiModel" disabled class="control" value="gemini-3.8-flash"/></label><div class="row"><button id="testGeminiBtn" disabled class="btn secondary">Test key</button><span class="hint">Disabled by local-only policy.</span></div></article>
+          <article class="card inactive-provider"><div class="card-head"><div><div class="eyebrow">CLOUD DISABLED</div><h2>Gemini</h2></div><span id="geminiStatus" class="status-pill">No key</span></div><label>API key<input id="geminiKey" disabled class="control" type="password" placeholder="Paste key for this session" autocomplete="off"/></label><label>Model<input id="geminiModel" disabled class="control" value="gemini-3.8-flash"/></label><div class="row"><button id="testGeminiBtn" disabled class="btn secondary">Test key</button><span class="hint">Disabled by local-only policy.</span></div></article>
           <article class="card" id="chatgptPlanPreview">
             <div class="eyebrow">OPTIONAL CLOUD SECOND OPINION</div><h2>ChatGPT plan connection</h2>
             <p>Local processing is the default. Sign-in sends account authorization only. Each page upload requires separate approval. Suggestions never overwrite survey records.</p>
@@ -269,19 +299,19 @@
             <label>Account<select class="control" id="chatgptAccount"><option value="">Add an account</option></select></label>
             <div class="row"><button type="button" id="chatgptRefresh" class="btn secondary">Check connection</button><button type="button" id="continueWithChatGPTBtn" data-oai-siwc-button class="btn secondary">Continue with ChatGPT</button><button type="button" id="chatgptCancel" class="btn secondary">Cancel sign-in</button><button type="button" id="chatgptDisconnect" class="btn secondary">Disconnect locally</button><a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage and access</a></div>
             <p>Uses eligible ChatGPT plan allowance or available credits. SurveySync never purchases credits or falls back to a paid API. Set app credit limits in ChatGPT before approving uploads.</p>
-            <button type="button" id="chatgptModels" class="btn secondary">Load account models and local pages</button>
+            <button type="button" id="chatgptModels" class="btn secondary">Load models &amp; pages</button>
             <label>Model<select class="control" id="chatgptModel"></select></label><label>Page<select class="control" id="chatgptPage"></select></label>
-            <button type="button" id="chatgptPreview" class="btn secondary" disabled>Prepare upload preview and local OCR</button>
+            <button type="button" id="chatgptPreview" class="btn secondary" disabled>Preview &amp; read page locally</button>
             <p class="hint" id="previewProgress" role="status" aria-live="polite" style="overflow-wrap:anywhere">Starting preview controls… If this remains, close and reopen SurveySync.</p>
             <img id="chatgptImage" hidden alt="Exact page prepared for ChatGPT review" style="max-width:100%;max-height:420px;object-fit:contain"/>
             <pre id="chatgptPreviewText" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
             <label><input type="checkbox" id="chatgptApproval" disabled>I approve sending this page to OpenAI and using my ChatGPT allowance or available credits.</label>
-            <button type="button" id="chatgptReview" class="btn secondary" disabled>Upload approved page for JSON review</button>
+            <button type="button" id="chatgptReview" class="btn secondary" disabled>Send approved page to ChatGPT</button>
             <section aria-labelledby="directionHeading">
               <h3 id="directionHeading">Grid azimuths</h3>
               <div id="surveyAzimuths" role="status" style="overflow:auto;max-height:320px"></div>
               <details>
-                <summary>Recalculate a saved review locally</summary>
+                <summary>Recalculate azimuths locally</summary>
                 <p class="hint">Import both endpoints into FieldBookSync in the same planar grid. Paste the earlier JSON or leave blank to use the current review. No upload or AI usage.</p>
                 <textarea id="savedReviewJson" aria-label="Saved review JSON" class="control" rows="4" maxlength="2000000" autocomplete="off" spellcheck="false"></textarea>
                 <button type="button" id="recheckAzimuths" class="btn secondary">Calculate locally</button>
@@ -290,8 +320,8 @@
             <pre id="chatgptReviewResult" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto"></pre>
             <p>Gemini: API keys belong to Google AI Studio projects. Google sign-in does not prove free-tier eligibility. Gemini uploads remain blocked because SurveySync cannot verify a no-charge project from a key alone. Free-tier data may be used to improve Google products.</p>
           </article>
-          <article class="card"><div class="card-head"><div><div class="eyebrow">CLOUD DISABLED</div><h2>OpenAI</h2></div><span id="openaiStatus" class="status-pill">No key</span></div><label>API key<input id="openaiKey" disabled class="control" type="password" placeholder="Paste key for this session" autocomplete="off"/></label><label>Model<input id="openaiModel" disabled class="control" value="gpt-5.6-luna"/></label><div class="row"><span class="hint">Disabled by local-only policy.</span></div></article>
-          <article class="card"><div class="card-head"><div><div class="eyebrow">CLOUD DISABLED</div><h2>Anthropic Claude</h2></div><span id="anthropicStatus" class="status-pill">No key</span></div><label>API key<input id="anthropicKey" disabled class="control" type="password" placeholder="Paste key for this session" autocomplete="off"/></label><label>Model<input id="anthropicModel" disabled class="control" value="claude-sonnet-5"/></label><div class="row"><span class="hint">Disabled by local-only policy.</span></div></article>
+          <article class="card inactive-provider"><div class="card-head"><div><div class="eyebrow">CLOUD DISABLED</div><h2>OpenAI</h2></div><span id="openaiStatus" class="status-pill">No key</span></div><label>API key<input id="openaiKey" disabled class="control" type="password" placeholder="Paste key for this session" autocomplete="off"/></label><label>Model<input id="openaiModel" disabled class="control" value="gpt-5.6-luna"/></label><div class="row"><span class="hint">Disabled by local-only policy.</span></div></article>
+          <article class="card inactive-provider"><div class="card-head"><div><div class="eyebrow">CLOUD DISABLED</div><h2>Anthropic Claude</h2></div><span id="anthropicStatus" class="status-pill">No key</span></div><label>API key<input id="anthropicKey" disabled class="control" type="password" placeholder="Paste key for this session" autocomplete="off"/></label><label>Model<input id="anthropicModel" disabled class="control" value="claude-sonnet-5"/></label><div class="row"><span class="hint">Disabled by local-only policy.</span></div></article>
           <article class="card"><div class="card-head"><div><div class="eyebrow">STATUS RULE</div><h2>Primary YES / NO logic</h2></div><span class="status-pill good">Recommended</span></div><label>Primary status rule<select id="statusRule" class="control"><option value="POINT_ID_FOUND">PointID found in field book = YES</option><option value="CONFIRMED_DIP">Require confirmed dip evidence = YES (Advanced)</option></select></label><p class="hint">Recommended mode keeps the required deliverable simple: exact PointID found = YES; no matching PointID = NO. Dip, pipe, confidence and disagreement checks remain separate QA and never suppress the basic YES/NO result.</p></article><article class="card"><div class="card-head"><div><div class="eyebrow">SURVEY QC</div><h2>Derived intelligence</h2></div></div><label class="toggle-row"><input id="elevationIsRim" type="checkbox"/><span><b>Survey elevation is structure rim/top</b><small>Enables automatic invert = elevation − dip.</small></span></label><label>Max connection distance (survey units)<input id="networkDistance" class="control" type="number" min="1" value="1500"/></label><label>Bearing / reciprocal tolerance (degrees)<input id="networkTolerance" class="control" type="number" min="1" max="90" value="25"/></label><hr/><div class="eyebrow">ROD HEIGHT BUST DETECTION</div><label class="toggle-row"><input id="rodBustEnabled" type="checkbox" checked/><span><b>Automatically flag likely elevation / rod-height busts</b><small>QC only — survey elevations are never changed automatically.</small></span></label><label>Horizontal search radius (project units)<input id="rodBustRadius" class="control" type="number" min="0.1" step="0.5" value="15"/></label><label>Maximum realistic local slope (%)<input id="rodBustSlope" class="control" type="number" min="0" step="0.5" value="8"/></label><label>Round-increment tolerance (project units)<input id="rodBustTolerance" class="control" type="number" min="0" step="0.01" value="0.08"/></label><label>Minimum nearby points<input id="rodBustNeighbors" class="control" type="number" min="1" max="20" value="2"/></label><p class="hint">Flags suspicious local elevation jumps near common 0.50, 1.00 and 2.00 project-unit increments when the implied slope is too steep. Designed to catch likely human rod-height/setup mistakes before surface/TIN creation.</p></article>
         </div>
         <article class="card privacy-note"><span>◇</span><div><h3>Privacy behavior</h3><p><b>Automatic, Windows AI, Foundry Local, Hybrid, Qwen, Paddle and Manual</b> stay on this computer. Automatic processing never uploads pages. Only the separate ChatGPT review can send a page, after you inspect the image and approve its use. Ollama must use a loopback address and verified local model weights. Original images are preserved; OCR reads both the original and a separate grid-cleaned copy.</p></div></article>
@@ -358,6 +388,7 @@
 <div id="toastStack" class="toast-stack"></div>
 <script src="/static/menu_bootstrap.js?v=9.5.4-beta.4"></script>
 <script src="/static/relationship-review.js?v=9.5.4-beta.4"></script>
+<script src="/static/guide.js?v=9.5.4-beta.4"></script>
 <script src="/static/app.js?v=9.5.4-beta.4"></script>
 <script src="/static/chatgpt.js?v=9.5.4-beta.4"></script>
 </body>
