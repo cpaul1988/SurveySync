@@ -27,7 +27,7 @@ def root(project):
 
 
 def state(project):
-    path = root(project) / 'state.json'
+    path = project.paths.module_root / 'QASync' / 'ReviewWorkflow' / 'state.json'
     if not path.exists():
         return {'revisions': [], 'rechecks': [], 'reservations': [], 'evidence': [], 'reports': [], 'policy': {}, 'acknowledgment': None, 'workflow_revision': 0}
     return json.loads(path.read_text(encoding='utf-8'))
@@ -209,7 +209,12 @@ def attach(project, token, issue_id, filename, content, media_type):
 
 
 def readiness(project, token):
-    data = current(project, token); s = state(project); policy = s['policy']
+    return snapshot_readiness(project, current(project, token), state(project))
+
+
+def snapshot_readiness(project, data, s):
+    token = data["snapshot"]
+    policy = s["policy"]
     unresolved = [i for i in data['issues'] if not i.get('review') or i['review'].get('decision') == 'needs_review']
     with project.db.connect() as conn:
         occupied = {r[0] for r in conn.execute('SELECT point_id FROM canonical_points') if r[0].isdecimal()}

@@ -89,6 +89,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .static_assets import serve_static
+from .project_health import router as project_health_router
 from .fieldbook_session import changing_project, project_identity, router as fieldbook_session_router
 from .audit import utc_now
 from .config import AppConfig, ConfigStore, ENVIRONMENTS, RELEASE_CHANNELS, DEFAULT_UPDATE_MANIFEST_URL
@@ -148,6 +149,7 @@ from .diagnostics import (
 
 STATIC = Path(__file__).resolve().parent / "static"
 router = APIRouter()
+router.include_router(project_health_router)
 router.include_router(fieldbook_session_router)
 for subrouter in (
     control_workspace_router,

@@ -1,5 +1,11 @@
 # SurveySync 9.5.4-beta.4 — Guided field-book review
 
+## Check project health
+
+Open a project on **Home** to see the highest-priority finding. Choose **See all checks** to inspect the checklist, jump to pending records, or review controls and delivery requirements. The progress bar counts only required delivery checks. Pending field reviews and suggested connections are shown separately. A clear preview still requires your final verification.
+
+The preview runs locally on entry to Home or Project Health. **Refresh** checks again without recording findings. **Run Project Health Check** records the preflight and can trigger configured workflows. An unavailable review, disabled rule or unfinished analysis keeps the preview provisional.
+
 ## Try the guided workflow
 
 1. Open a project on Home and choose **Process field books**. The dashboard shows the next step. **Quick tour** includes a practice question that leaves your data untouched.

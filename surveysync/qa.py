@@ -12,7 +12,7 @@ def _rule(rules: dict, key: str) -> dict:
     return rules.get(key) or {"enabled": False, "severity": "WARN"}
 
 
-def run_project_qa(project: SurveyProject) -> dict:
+def evaluate_project_qa(project: SurveyProject) -> dict:
     """Project Health Check + centralized QA rules engine.
 
     The function remains the compatibility entry point for the original v9
@@ -133,12 +133,21 @@ def run_project_qa(project: SurveyProject) -> dict:
     fb = project.paths.fieldbook_root
     add("HEALTH_FIELDBOOK_WORKSPACE", "fieldbook_workspace", "PASS" if fb.exists() else "ERROR", "FieldBookSync module workspace is available." if fb.exists() else "FieldBookSync workspace is missing.")
 
+    readiness = "BLOCKING" if errors else ("REVIEW" if warnings else "READY")
+    return {"status": "FAIL" if errors else ("WARN" if warnings else "PASS"), "readiness": readiness, "errors": errors, "warnings": warnings, "checks": checks, "rules": rules}
+
+
+def run_project_qa(project: SurveyProject) -> dict:
+    """Only an explicit QA run records findings and an audit event."""
+    result = evaluate_project_qa(project)
+    checks = result["checks"]
     # Replace the previous automated health findings instead of accumulating the
     # same issue on every preflight run.
     project.db.supersede_qa_by_prefix("QASync", "HEALTH_")
     for c in checks:
         if c["status"] in {"WARN", "ERROR"}:
             project.db.add_qa("QASync", c["status"], c["code"], c["message"], details={**c.get("details", {}), "rule": c.get("rule", ""), "guidance": "Open the Review Center or use Why? for the supporting evidence."})
-    readiness = "BLOCKING" if errors else ("REVIEW" if warnings else "READY")
+    m = project.manifest
+    errors, warnings, readiness = result["errors"], result["warnings"], result["readiness"]
     project.db.audit("QASync", "PROJECT_HEALTH_RUN", object_type="project", object_id=m.get("project_id", ""), revision=m.get("revision", 0), details={"errors": errors, "warnings": warnings, "checks": len(checks), "readiness": readiness})
-    return {"status": "FAIL" if errors else ("WARN" if warnings else "PASS"), "readiness": readiness, "errors": errors, "warnings": warnings, "checks": checks, "rules": rules}
+    return result

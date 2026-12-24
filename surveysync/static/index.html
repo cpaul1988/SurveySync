@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="/surveysync-static/visual_qa.css?v=9.5.4-beta.4">
   <link rel="stylesheet" href="/surveysync-static/review_workflow.css?v=9.5.4-beta.4">
   <link rel="stylesheet" href="/surveysync-static/fieldbook_host.css?v=9.5.4-beta.4">
+  <link rel="stylesheet" href="/surveysync-static/project-health.css?v=9.5.4-beta.4">
   <link rel="stylesheet" href="/surveysync-static/theme-branding.css?v=9.5.4-beta.4">
 <style>
 #jobRecents {margin:0 0 20px;flex-wrap:wrap;gap:8px}
@@ -188,6 +189,7 @@
             <p id="jobSummary">Open a project to use its points, coordinates and review history.</p></div>
             <div class="row"><button class="primary" data-command="open-project">Open project</button>
               <button class="secondary" data-command="new-project">New project</button></div></div>
+          <section id="healthHome" class="card project-health" aria-label="Project health" aria-live="polite" hidden></section>
           <div class="workflow-section-head"><h3>Recent projects</h3><button class="secondary" data-command="manage-projects">All projects</button></div>
           <div class="row" id="jobRecents" role="status">Loading projects…</div>
           <div class="workflow-section-head"><h3>Choose a task</h3><button class="secondary" id="jobResume" hidden>Continue</button></div>
@@ -348,7 +350,7 @@ tangent,25</textarea></label><p class="muted">Syntax: <b>tangent,length</b> or <
 <div class="card"><h3>4. Review ranges and export</h3><div id="topoSummary">No analysis yet.</div><div id="topoCalibration" class="muted"></div><div id="topoResults"></div><div class="topo-controls"><button id="topoCsv" disabled>Export report CSV</button><button id="topoJson" disabled>Export evidence JSON</button></div><label>Review reason<textarea id="topoReason" rows="2" placeholder="Record the field notes or independent checks supporting this correction."></textarea></label><p><label><input id="topoCorrectionConfirmed" type="checkbox"> I reviewed the selected point IDs and correction signs against the survey evidence.</label></p><button id="topoCorrected" disabled>Export selected corrections to a new copy</button><p id="topoExportPath" class="muted"></p><details><summary><b>QC Run History</b></summary><button id="topoHistoryRefresh" class="secondary">Refresh History</button><div id="topoHistory"></div></details></div>
 </section>
 
-<section id="qa" class="view"><div class="card"><span class="eyebrow">QASYNC</span><h3>Project Health Check / Preflight</h3><p>Run centralized rules across project identity, immutable sources, points, coordinates/units, control/level QC, attachments, deliverables and background processing.</p><div class="row"><button id="qaRun" class="primary">Run Project Health Check</button><button id="openOperationsFromQa" class="secondary">Open Review & Operations Center</button></div><div id="qaResult"></div></div></section>
+<section id="qa" class="view"><div id="healthDetail" class="card project-health" aria-live="polite" hidden></div><div class="card"><span class="eyebrow">QASYNC</span><h3>Project Health Check / Preflight</h3><p>Run centralized rules across project identity, immutable sources, points, coordinates/units, control/level QC, attachments, deliverables and background processing.</p><div class="row"><button id="qaRun" class="primary">Run Project Health Check</button><button id="openOperationsFromQa" class="secondary">Open Review & Operations Center</button></div><div id="qaResult"></div></div></section>
 
         <section id="operations" class="view">
           <div class="grid2">
@@ -445,6 +447,7 @@ BM-A,BM-C,2.010,0.01</textarea></label></div><div class="formgrid"><label><input
 <script src="/surveysync-static/review_workflow.js?v=9.5.4-beta.4"></script>
 <script src="/surveysync-static/cad_review.js?v=9.5.4-beta.4"></script>
 <script src="/surveysync-static/fieldbook_host.js?v=9.5.4-beta.4"></script>
+<script src="/surveysync-static/project-health.js?v=9.5.4-beta.4"></script>
 <script src="/surveysync-static/start.js?v=9.5.4-beta.4"></script>
 <script src="/surveysync-static/app.js?v=9.5.4-beta.4"></script>
 <script src="/surveysync-static/control_reshoots.js?v=9.5.4-beta.4"></script>

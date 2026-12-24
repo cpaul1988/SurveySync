@@ -68,6 +68,11 @@ def check(browser):
                            "ollama":{"models":["qwen3-vl:2b-instruct"],"ready":True}},
         "/api/paddle/status": {"verified":True, "bridge_ready":True, "installed":True,"device":"cpu"},
         "/api/v9/status": {"project": project},
+        "/api/v9/project-health": dict(project_id="demo", root="test", points=4, issues={},
+            checked="2026-12-24T00:00:00Z", checks=[dict(code="HEALTH_CRS", name="crs", status="PASS")],
+            book=dict(results=4, pending=3, accepted=1, rejected=0, examples=["3389", "3390", "3394"]),
+            delivery=dict(checks={"report_present":False, "coordinate_context":True},
+                          required={"report_present":True, "coordinate_context":True}, enforced=False)),
         "/api/v9/config": {"brands": []},
         "/api/v9/fieldbook/context": dict(**project, bound=True, token="demo-session"),
         "/api/v9/projects/recent": {"projects": [dict(name="Other survey", valid=True, exists=True, path="test2")]},
@@ -307,6 +312,14 @@ def check(browser):
         f("#pipeDone").click()
         expect(f("#mapOverlay .pipe-mark")).to_have_count(0)
         expect(f("#networkEdges .edge-item")).to_have_count(3)
+        data["/api/v9/project-health"]["book"].update(pending=1, accepted=3, examples=["3390"])
+        page.locator('.module-tab[data-module="Home"]').click()
+        expect(page.locator("#healthHome")).to_contain_text("1 of 2 delivery checks passed")
+        page.locator('#healthHome [data-health="qa"]').click()
+        expect(page.locator("#healthDetail")).to_contain_text("Generate a current review report")
+        page.locator('#healthDetail [data-health="todo"]').click()
+        expect(f("#focusFilter")).to_have_value("todo")
+        expect(f("#remainingCount")).to_contain_text("1 shown")
         assert before == writes
         assert not errors, errors
         print("PASS guided home, tour, modes, filters, save conflict, next, shortcuts, export and project scope")

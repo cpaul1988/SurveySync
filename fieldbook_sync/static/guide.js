@@ -503,5 +503,5 @@ window.fieldGuide = (() => {
     }
   }
 
-  return {setupDashboard,render,begin,finish,error,importBusy,matches,counts,review,canLeave,lock,unlock,saved,advance,busy:()=>saving};
+  return {clearFilters,setupDashboard,render,begin,finish,error,importBusy,matches,counts,review,canLeave,lock,unlock,saved,advance,busy:()=>saving};
 })();
