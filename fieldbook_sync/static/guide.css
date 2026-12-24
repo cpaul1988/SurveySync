@@ -52,3 +52,16 @@
   #modal.review-modal .review-form,#modal.review-modal .evidence-pane {overflow:auto;min-width:0;min-height:0}
   #modal.review-modal .modal-body {overflow:hidden}
 }
+#surveyAsk {margin:12px 0;padding:14px 16px;border-left:3px solid var(--accent)}
+#surveyAsk .guide-row + .guide-row {margin-top:8px}
+#surveyAsk label {display:grid;gap:2px;margin:0 8px 0 0}
+#surveyAsk small,#surveyAnswer,#fileCount {color:var(--muted);font-size:12px}
+#surveyAsk input {flex:1 1 250px;min-width:0}
+#surveyAnswer {flex:1 1 210px;overflow-wrap:anywhere}
+#exactPoint {width:140px}
+#jobGroup,#findFile {flex:1 1 220px;min-width:0}
+.job-files [hidden] {display:none!important}
+.device-line {display:grid;grid-template-columns:minmax(100px,25%) 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#deviceSummary:not(:empty) {margin:12px 0;padding:12px;background:var(--accent-soft)}
+#setupOptions {margin:16px 0}
+#setupError {overflow-wrap:anywhere}

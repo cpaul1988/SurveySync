@@ -146,6 +146,7 @@
       <section id="tab-dashboard" class="view active">
         <div class="card" id="guide">
           <div class="guide-row"><div class="eyebrow">FIELD BOOKS</div>
+            <button class="btn secondary" id="setupLocal">Set up local AI</button>
             <button class="btn subtle" id="walkthrough">Quick tour</button>
             <button class="btn secondary" id="folderPick">Choose job folder</button>
             <button id="clearStaged" class="btn subtle" hidden>Clear file selections</button>
@@ -194,12 +195,29 @@
 
       <section id="tab-review" class="view">
         <div class="view-head"><div><div class="eyebrow">RESULTS & QA/QC</div><h1>Review structures</h1><p>AI/OCR results are suggestions until the evidence is strong enough or a reviewer accepts the record.</p></div><div class="row export-actions"><button id="manualEntryBtn" class="btn primary">+ Manual Entry</button><button id="refreshResultsBtn" class="btn secondary">Refresh</button><a href="/api/export/geojson" class="btn subtle" title="Direct GeoJSON">GeoJSON</a><a href="/api/export/dxf" class="btn subtle" title="Direct CAD DXF">DXF</a><a href="/api/export/kml" class="btn subtle" title="KML stores projected survey XY as attributes until a CRS is assigned">KML</a><button id="arcgisExportBtn" class="btn secondary" title="Export Shapefiles to a folder and optionally add them to ArcGIS Pro or ArcMap 10.x">ArcGIS</button><a href="/api/export" class="btn primary">Export QA/GIS</a></div></div>
+        <form id="surveyAsk" class="card" autocomplete="off">
+          <div class="guide-row">
+            <label for="surveyQuestion"><strong>Survey assistant</strong><small>Local search · Read only</small></label>
+            <input id="surveyQuestion" class="control" type="search" maxlength="160" placeholder="Try “Show me manholes missing dips”">
+            <button class="btn primary" type="submit">Find structures</button>
+          </div>
+          <div class="guide-row">
+            <button type="button" class="btn subtle" data-question="Manholes missing dips">Missing dips</button>
+            <button type="button" class="btn subtle" data-question="Missing reciprocal connections">One-way connections</button>
+            <button type="button" class="btn subtle" data-question="Missing page evidence">Missing pages</button>
+            <button type="button" class="btn subtle" data-question="Unreviewed">Awaiting review</button>
+            <output id="surveyAnswer" role="status"></output>
+          </div>
+        </form>
         <div class="guide-row" id="reviewTools">
           <label>Show <select class="control" id="focusFilter">
             <option value="">All structures</option><option value="issues">Exceptions only</option>
             <option value="dips">Missing dip measurements</option><option value="links">Unresolved pipe destinations</option>
+            <option value="reciprocal">Missing reciprocal connections</option>
             <option value="photos">Missing page evidence</option><option value="todo">Awaiting acceptance</option>
           </select></label>
+          <input id="exactPoint" type="search" class="control" placeholder="Exact point ID" aria-label="Exact point ID">
+          <label class="check"><input id="onlyManholes" type="checkbox">Manholes</label>
           <button id="reviewFirst" class="btn primary">Review next</button>
           <button id="resetFilters" class="btn subtle">Clear filters</button>
           <button id="checkPackage" class="btn secondary">Check before export</button>
@@ -389,6 +407,7 @@
 <div id="toastStack" class="toast-stack"></div>
 <script src="/static/menu_bootstrap.js?v=9.5.4-beta.4"></script>
 <script src="/static/relationship-review.js?v=9.5.4-beta.4"></script>
+<script src="/static/local-tools.js?v=9.5.4-beta.4"></script>
 <script src="/static/guide.js?v=9.5.4-beta.4"></script>
 <script src="/static/app.js?v=9.5.4-beta.4"></script>
 <script src="/static/chatgpt.js?v=9.5.4-beta.4"></script>

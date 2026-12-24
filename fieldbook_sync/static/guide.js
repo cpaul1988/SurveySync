@@ -129,7 +129,8 @@ window.fieldGuide = (() => {
   }
   function clearFilters(focus = '') {
     for (const id of ['resultSearch','reviewFilter','statusFilter']) $('#' + id).value = '';
-    $('#qcOnly').checked = false;
+    $('#exactPoint').value = $('#surveyQuestion').value = $('#surveyAnswer').textContent = '';
+    $('#onlyManholes').checked = $('#qcOnly').checked = false;
     $('#focusFilter').value = focus;
     renderResults();
   }
@@ -212,12 +213,58 @@ window.fieldGuide = (() => {
       if (SURVEY_EXTS.has(ext) || FIELD_EXTS.has(ext)) choices.push({file:f,kind:SURVEY_EXTS.has(ext) ? 'survey' : 'fieldbook'});
     }
     if (!choices.length) return error('No supported survey files or field-book pages found. Choose a different folder.');
+    // Organize suggestions by relative folder and conservative filename prefixes.
+    // This only changes the picker. Never move the crew's source files.
+    for (const item of choices) {
+      const file = item.file;
+      const path = (file.webkitRelativePath || paths.get(file) || file.name).replace(/^\//,'');
+      const folder = path.slice(0,path.lastIndexOf('/')+1);
+      const prefix = file.name.match(/^((?:[A-Za-z]{1,5}[-_ ]?)?\d{4,})(?=[-_. ])/);
+      item.path = path;
+      item.group = [folder || 'Selected folder',prefix ? prefix[1] : 'Unassigned'].join(' · ');
+    }
+    choices.sort((a,b) => a.group.localeCompare(b.group,undefined,{numeric:true}) ||
+      b.kind.localeCompare(a.kind) || a.path.localeCompare(b.path,undefined,{numeric:true}));
+    const groups = [...new Set(choices.map(item => item.group))];
     openModal('Choose project files',`
       <p>Check the files for this job. Staging replaces the current file selections. Imported data stays unchanged.</p>
       <p>${choices.length} candidates · ${all.length - choices.length} other files ignored</p>
-      <div class="job-files">${choices.map(({file,kind},i) =>
-        `<label class="check"><input type="checkbox" value="${i}"><b>${kind === 'survey' ? 'Points' : 'Pages'}</b> ${esc(file.webkitRelativePath || paths.get(file) || file.name)}</label>`).join('')}</div>
+      <div class="guide-row">
+        <select id="jobGroup" class="control" aria-label="Folder and job prefix">
+          <option value="">All folders and job numbers</option>
+          ${groups.map((g,i) => `<option value="${i}">${esc(g)}</option>`).join('')}
+        </select>
+        <input type="search" id="findFile" class="control" placeholder="Filter by filename" aria-label="Filter by filename">
+        <button type="button" class="btn subtle" id="clearFiles">Clear checks</button>
+      </div>
+      <p class="hint">Groups are suggestions from folders and filename prefixes. Verify each source before importing.</p>
+      <div class="job-files">${choices.map(({path,kind},i) =>
+        `<label class="check"><input type="checkbox" value="${i}"><b>${kind === 'survey' ? 'Points' : 'Pages'}</b> ${esc(path)}</label>`).join('')}</div>
+      <p id="fileCount" role="status"></p>
       <p role="alert" id="choiceProblem"></p><button class="btn primary" id="stageJob">Stage selected files</button>`,'JOB FOLDER');
+    const boxes = $$('.job-files input');
+    function updateChoices() {
+      const query = $('#findFile').value.trim().toLowerCase();
+      const group = groups[$('#jobGroup').value];
+      let shown = 0, hidden = 0, survey = 0, notes = 0;
+      boxes.forEach((box,i) => {
+        const item = choices[i];
+        const visible = (!group || group === item.group) && item.path.toLowerCase().includes(query);
+        box.closest('label').hidden = !visible;
+        if (visible) shown++;
+        if (box.checked) {
+          if (!visible) hidden++;
+          if (item.kind === 'survey') survey++; else notes++;
+        }
+      });
+      $('#fileCount').textContent = shown + ' shown · Selected ' + survey + ' survey files and ' + notes + ' field books' +
+        (hidden ? ' · ' + hidden + ' checked files hidden. Clear filters to verify them before staging.' : '');
+      $('#stageJob').disabled = !!hidden || !(survey+notes);
+      $('#choiceProblem').textContent = '';
+    }
+    $('#jobGroup').onchange = $('#findFile').oninput = $('.job-files').onchange = updateChoices;
+    $('#clearFiles').onclick = () => { boxes.forEach(b => b.checked = false); updateChoices(); };
+    updateChoices();
     $('#stageJob').onclick = () => {
       const selected = $$('.job-files input:checked').map(e => choices[Number(e.value)]);
       const names = selected.map(c => c.file.name.toLowerCase());
@@ -225,6 +272,8 @@ window.fieldGuide = (() => {
         $('#choiceProblem').textContent = selected.length ? 'Choose one file per filename to avoid ambiguous sources.' : 'Select at least one file.';
         return;
       }
+      if (new Set(selected.map(item => item.group)).size > 1 &&
+          !confirm('The selected files come from different folders or job groups. Stage them together for this project?')) return;
       for (const kind of ['survey','fieldbook']) {
         const dt = new DataTransfer();
         for (const item of selected) if (item.kind === kind) dt.items.add(item.file);

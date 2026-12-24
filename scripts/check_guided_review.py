@@ -20,6 +20,13 @@ def check(browser):
     state = dict(project_name="Demo", selected_profile="Test", survey_count=4, page_count=1,
                  status_counts={"YES": 4}, qa_review_count=2, settings={"provider": "manual"},
                  project_revision=1, project_context={"project_id":"demo"}, result_count=4, job={"complete": True}, import_job={})
+    state["performance"] = {"hardware":{"nvidia_gpu_name":"GTX 1650", "nvidia_gpu":True,"nvidia_vram_gb":4}}
+    state["settings"].update(
+        ollama_base_url="http://127.0.0.1:11434",ollama_model="example",ollama_profile="custom",ollama_batch_pages=1,
+        gemini_model="",openai_model="",anthropic_model="",gemini_batch_pages=4,confidence_threshold=0.85,
+        status_rule="POINT_ID_FOUND",elevation_is_rim=False,network_max_distance=1500,network_bearing_tolerance=25,
+        performance_mode="balanced",ocr_mode="blocks",spotting_model_dir="",rod_bust_enabled=False,rod_bust_search_radius=15,
+        rod_bust_max_slope_percent=8,rod_bust_increment_tolerance=0.08,rod_bust_min_neighbors=2)
     rows = [
         dict(point_id=str(i), status="YES", dip_status="YES", code="MH", category="Structure",
              review_state="ACCEPTED" if i == 3392 else "UNREVIEWED", qa_needs_review=i != 3390,
@@ -28,7 +35,11 @@ def check(browser):
                                     bbox=[260, 280, 490, 430])] if i != 3390 else [])
         for i in (3389, 3390, 3392, 3394)
     ]
+    rows[0]["pipes"][0]["connected_point_id"] = "3394"
     data = {
+        "/api/ai/status": {"automatic_plan":{"effective_provider":"hybrid"},"no_cloud_fallback":True,
+                           "ollama":{"models":["qwen3-vl:2b-instruct"],"ready":True}},
+        "/api/paddle/status": {"verified":True, "bridge_ready":True, "installed":True,"device":"cpu"},
         "/api/v9/status": {"project": project},
         "/api/v9/config": {"brands": []},
         "/api/v9/fieldbook/context": dict(**project, bound=True, token="demo-session"),
@@ -57,6 +68,13 @@ def check(browser):
         if path.startswith("/api/"):
             if request.method in ("PUT", "POST"):
                 writes.append((path, request.method))
+            if path == "/api/settings" and request.method == "POST":
+                saved = json.loads(request.post_data)
+                assert saved["status_rule"] == "POINT_ID_FOUND" and saved["rod_bust_enabled"] is False
+                assert saved["provider"] == "auto" and saved["performance_mode"] == "auto"
+                assert not any("key" in k for k in saved)
+                state["settings"].update(saved)
+                return req.fulfill(json=state["settings"])
             if path.startswith("/api/results/"):
                 row = next(r for r in rows if r["point_id"] == path.split("/")[3])
                 if request.headers.get("x-surveysync-project") != "demo-session":
@@ -86,6 +104,15 @@ def check(browser):
         frame = page.frame_locator("#fieldbookFrame")
         f = frame.locator
         expect(f("#nextTitle")).to_have_text("Review the results")
+        f("#setupLocal").click()
+        expect(f("#deviceSummary")).to_contain_text("Under 6 GB")
+        auto = frame.get_by_role("button", name="Apply auto", exact=True)
+        auto.click()
+        assert not any(p == "/api/settings" for p, _ in writes)
+        page.once("dialog", lambda dialog: dialog.accept())
+        auto.click()
+        expect(f("#modal")).to_be_hidden()
+        assert state["settings"]["provider"] == "auto"
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder)
             (source / "points.csv").write_text("id,n,e,z,code",encoding="utf-8")
@@ -94,6 +121,10 @@ def check(browser):
             f("#jobFolder").set_input_files(folder)
             expect(f(".job-files input")).to_have_count(2)
             f(".job-files input").first.check()
+            f("#findFile").fill("spec.pdf")
+            expect(f("#stageJob")).to_be_disabled()
+            expect(f("#fileCount")).to_contain_text("hidden")
+            f("#findFile").fill("")
             f("#stageJob").click()
             expect(f("#nextAction")).to_contain_text("Import selected files")
             expect(f("#analyzeBtn")).to_be_disabled()
@@ -114,6 +145,18 @@ def check(browser):
         expect(f("#metricCards")).to_be_hidden()
         f("#nextAction").click()
         expect(f("#remainingCount")).to_contain_text("3 awaiting")
+        f("#surveyQuestion").fill("Find point 3394")
+        f("#surveyQuestion").press("Enter")
+        expect(f("#surveyAnswer")).to_contain_text("1 of 4")
+        expect(f("#resultsTable tbody")).to_contain_text("3394")
+        f('[data-question="Missing reciprocal connections"]').click()
+        expect(f("#remainingCount")).to_contain_text("1 shown")
+        expect(f("#resultsTable tbody")).to_contain_text("3389")
+        f("#surveyQuestion").fill("delete point 3389")
+        f("#surveyQuestion").press("Enter")
+        expect(f("#surveyAnswer")).to_contain_text("No filters changed")
+        assert not any(path.startswith("/api/results/") for path, _ in writes)
+        f("#resetFilters").click()
         f("#focusFilter").select_option("dips")
         expect(f("#remainingCount")).to_contain_text("0 shown")
         f("#focusFilter").select_option("issues")

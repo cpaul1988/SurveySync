@@ -8,6 +8,13 @@
 4. Compare each result with the original page. **Find point** centers on a recorded location when one is available. **Accept & next** or **Ctrl+Enter** saves and accepts the current point. Use **Save** to keep corrections without accepting.
 5. Choose **Check before export** to see outstanding items for the entire project. The filters only affect review. Check your coordinates, units and output format before exporting.
 
+## Local setup and search
+
+- Open **Set up local AI** to test the local reader and review a recommendation. Recheck an existing installation before downloading anything. Settings only change after confirmation.
+- The folder picker groups suggested files by folder and leading job number. Clear filters to see all selected files before staging.
+- In **Review structures**, try “Find point 3394”, “Show me manholes missing dips” or “Missing reciprocal connections”. This local search recognizes common phrases. The reciprocal check looks for a reverse destination ID. Verify the actual pipe and direction on the drawing.
+- OCR comparisons keep four-digit numbers separate from degrees. Check ambiguous AZ labels on the page. Numeric ID lookup now avoids repeated full-list scans.
+
 ## Optional ChatGPT review
 
 Choose **Optional ChatGPT review**, connect your account and choose **Load models & pages**. Select a model and page, then choose **Preview & read page locally**. An elapsed timer shows progress. You can see the selected image while OCR runs locally. Errors appear beside the preview button. The approval box stays locked until the returned image matches the local preview. Review the final status before approving any upload.
