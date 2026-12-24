@@ -123,6 +123,10 @@ window.fieldGuide = (() => {
   function finish() { starting = false; render(); }
   function importBusy(value) { importing = value; if (value) error(''); render(); }
   function counts(rows) {
+    const checkCount = $('#checkCount');
+    const busy = !!(state?.job?.running || state?.import_job?.running);
+    checkCount.textContent = busy ? '' : '· ' + globalThis.noteChecks.scan(results).flagged.size;
+    checkCount.parentElement.disabled = busy;
     const todo = rows.filter(unfinished).length;
     $('#remainingCount').textContent = todo + ' awaiting review · ' + rows.length + ' shown';
     $('#reviewFirst').disabled = !todo || !!state?.job?.running;
@@ -144,6 +148,7 @@ window.fieldGuide = (() => {
       await refreshResults();
       const pending = results.filter(unfinished).length;
       const issues = results.filter(flagged).length;
+      const checks = globalThis.noteChecks.scan(results).flagged.size;
       const blocked = !results.length || state.job?.running || state.import_job?.running || importing || starting;
       if (!$('#tab-review.active') || !$('#modal.hidden')) return;
       const formats = [
@@ -156,6 +161,7 @@ window.fieldGuide = (() => {
         <p>${pending} awaiting review · ${issues} with flags · ${unmatched.length} unmatched observations</p>
         <p>${blocked ? 'Finish imports and analysis before exporting.' : 'Check flags, coordinate settings and units before delivery.'}</p>
         <div class="guide-row">
+          <button class="btn secondary" id="seeChecks">Field-note checks · ${checks}</button>
           <button class="btn secondary" id="seeFlags">View exceptions</button>
           <button class="btn secondary" id="seePending">Awaiting review</button>
         </div>
@@ -175,6 +181,7 @@ window.fieldGuide = (() => {
         format.onchange();
         link.onclick = () => { if (key) prefs.write(key,format.value); };
       }
+      $('#seeChecks').onclick = () => { closeModal(); clearFilters('checks'); };
       $('#seeFlags').onclick = () => { closeModal(); clearFilters('issues'); };
       $('#seePending').onclick = () => { closeModal(); clearFilters('todo'); };
     } catch (e) { toast(e.message,'error'); }
@@ -478,6 +485,7 @@ window.fieldGuide = (() => {
     };
     show('');
     zoomTools(ev);
+    globalThis.noteChecks.mount(r,results);
     $('#prevResultBtn').setAttribute('aria-label','Previous point');
     $('#nextResultBtn').setAttribute('aria-label','Next point');
     $('#acceptNext').disabled = !!state?.job?.running;

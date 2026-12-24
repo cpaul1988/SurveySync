@@ -3,6 +3,7 @@
 window.fieldTools = (() => {
   'use strict';
   const needs = {
+    checks: /^(?:(?:possible )?(?:field[- ]?note )?(?:checks|errors|conflicts|mistakes|corrections|suggestions))$/,
     dips: /^(?:missing (?:dip|depth)(?: measurements?)?s?|(?:without|with no) (?:dips?|depths?))$/,
     reciprocal: /^(?:(?:missing|without|with no) (?:a )?(?:matching )?(?:reciprocal|return)(?: (?:links?|pipes?|connections?))?|one[- ]way (?:links?|pipes?|connections?))$/,
     links: /^(?:unresolved (?:pipes?|destinations?|connections?)|(?:missing|without) (?:a )?(?:pipe )?destinations?)$/,
@@ -43,10 +44,11 @@ window.fieldTools = (() => {
   }
 
   function matchQuery(rows,focus) {
+    const checks = focus === 'checks' ? globalThis.noteChecks.scan(rows).flagged : null;
     const reciprocal = focus === 'reciprocal' ? reciprocalIssues(rows) : null;
     const mh = $('#onlyManholes').checked;
     const id = $('#exactPoint').value.trim();
-    return r => (!id || String(r.point_id) === id) &&
+    return r => (!checks || checks.has(r)) && (!id || String(r.point_id) === id) &&
       (!mh || /\b(?:[a-z]{0,5}mh|mh[a-z]{1,4}|man[ -]?hole)s?\b/i.test([r.code,r.category].join(' '))) &&
       (!reciprocal || reciprocal.has(String(r.point_id)));
   }
@@ -55,7 +57,7 @@ window.fieldTools = (() => {
     const answer = $('#surveyAnswer');
     const query = parseQuestion(value);
     if (!query) {
-      answer.textContent = 'Try “point 3394”, “manholes missing dips”, “missing reciprocal connections” or “QC flags”. No filters changed.';
+      answer.textContent = 'Try “field-note checks”, “point 3394”, “manholes missing dips”, “missing reciprocal connections” or “QC flags”. No filters changed.';
       return;
     }
     if (!resultsLoaded || (state?.project_revision != null && resultsRevision !== state.project_revision)) {
@@ -72,6 +74,7 @@ window.fieldTools = (() => {
     const label = query.point ? 'Exact point ID ' + query.point :
       $('#focusFilter').selectedOptions[0].textContent + (query.manholes ? ' · manhole codes and categories' : '');
     answer.textContent = label + ' · ' + n + ' of ' + results.length + ' structures.' +
+      (query.focus === 'checks' ? ' Open a structure to compare the flagged fields with the original notes.' : '') +
       (query.focus === 'reciprocal' ? ' Compares destination IDs in both directions. Check unresolved destinations separately.' : '') +
       (query.manholes ? ' Matches MH-style codes and manhole labels only.' : '');
   }

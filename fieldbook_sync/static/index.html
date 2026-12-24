@@ -202,6 +202,7 @@
             <button class="btn primary" type="submit">Find structures</button>
           </div>
           <div class="guide-row">
+            <button type="button" class="btn secondary" data-question="Field-note checks">Field-note checks <span id="checkCount"></span></button>
             <button type="button" class="btn subtle" data-question="Manholes missing dips">Missing dips</button>
             <button type="button" class="btn subtle" data-question="Missing reciprocal connections">One-way connections</button>
             <button type="button" class="btn subtle" data-question="Missing page evidence">Missing pages</button>
@@ -213,6 +214,7 @@
           <label>Show <select class="control" id="focusFilter">
             <option value="">All structures</option><option value="issues">Exceptions only</option>
             <option value="dips">Missing dip measurements</option><option value="links">Unresolved pipe destinations</option>
+            <option value="checks">Field-note checks</option>
             <option value="reciprocal">Missing reciprocal connections</option>
             <option value="photos">Missing page evidence</option><option value="todo">Awaiting acceptance</option>
           </select></label>
@@ -407,6 +409,7 @@
 <div id="toastStack" class="toast-stack"></div>
 <script src="/static/menu_bootstrap.js?v=9.5.4-beta.4"></script>
 <script src="/static/relationship-review.js?v=9.5.4-beta.4"></script>
+<script src="/static/note-checks.js?v=9.5.4-beta.4"></script>
 <script src="/static/local-tools.js?v=9.5.4-beta.4"></script>
 <script src="/static/guide.js?v=9.5.4-beta.4"></script>
 <script src="/static/app.js?v=9.5.4-beta.4"></script>

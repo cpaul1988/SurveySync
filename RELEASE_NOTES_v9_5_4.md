@@ -15,6 +15,15 @@
 - In **Review structures**, try “Find point 3394”, “Show me manholes missing dips” or “Missing reciprocal connections”. This local search recognizes common phrases. The reciprocal check looks for a reverse destination ID. Verify the actual pipe and direction on the drawing.
 - OCR comparisons keep four-digit numbers separate from degrees. Check ambiguous AZ labels on the page. Numeric ID lookup now avoids repeated full-list scans.
 
+## Field-note checks
+
+Choose **Review structures → Field-note checks** to see structures with possible errors, including previously accepted records. **Review next** starts with an unaccepted record. Open an accepted record directly with **Review**. The count covers the full project and also appears in **Check before export**.
+
+- Use **Go to field** to compare a flagged value with the original page. Look for missing depths, status conflicts, invalid directions and unclear destinations.
+- When the written destinations identify one pipe in each direction, compare material and diameter. A transition or a missing return note can be legitimate. Check both pages before changing anything.
+- A matching point number in the angle box may be moved to an empty destination. A single misread character such as 33B9 may suggest 3389 if that point explicitly refers back. The app never fills in a measured depth or substitutes a calculated azimuth.
+- Suggestions change only the open draft. Use **Undo suggestion** before further pipe edits, or close without saving to discard changes. **Save** records your edit. **Accept** verifies the record. These checks are local and advisory.
+
 ## Optional ChatGPT review
 
 Choose **Optional ChatGPT review**, connect your account and choose **Load models & pages**. Select a model and page, then choose **Preview & read page locally**. An elapsed timer shows progress. You can see the selected image while OCR runs locally. Errors appear beside the preview button. The approval box stays locked until the returned image matches the local preview. Review the final status before approving any upload.

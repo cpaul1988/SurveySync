@@ -65,3 +65,10 @@
 #deviceSummary:not(:empty) {margin:12px 0;padding:12px;background:var(--accent-soft)}
 #setupOptions {margin:16px 0}
 #setupError {overflow-wrap:anywhere}
+.note-checks {margin:12px 0;border-left:3px solid var(--accent);padding:10px 12px;background:var(--accent-soft);overflow-wrap:anywhere;font-size:13px;line-height:1.45}
+.note-checks.has-findings {border-color:var(--warn)}
+.note-checks .check-list {max-height:clamp(145px,28vh,330px);overflow:auto}
+.note-checks .check-list>div+div {margin-top:8px;border-top:1px solid var(--line)}
+.note-checks .btn {font-size:12px;padding:6px 9px;margin:3px 5px 3px 0;white-space:normal}
+.note-checks p {margin:7px 0 3px;color:var(--text)}
+.note-checks .guide-row {margin-top:5px}

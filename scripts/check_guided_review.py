@@ -36,7 +36,10 @@ def check(browser):
         for i in (3389, 3390, 3392, 3394)
     ]
     rows[0]["pipes"][0]["connected_point_id"] = "3394"
+    rows[0]["pipes"][0]["azimuth_deg"] = 3394
+    rows[-1]["pipes"][0]["connected_point_raw"] = "to 3389"
     data = {
+        "/api/chatgpt/status": {"csrf": "synthetic", "profiles": []},
         "/api/ai/status": {"automatic_plan":{"effective_provider":"hybrid"},"no_cloud_fallback":True,
                            "ollama":{"models":["qwen3-vl:2b-instruct"],"ready":True}},
         "/api/paddle/status": {"verified":True, "bridge_ready":True, "installed":True,"device":"cpu"},
@@ -66,6 +69,13 @@ def check(browser):
                 '<rect width="100%" height="100%" fill="#fffdf1"/>'
                 '<text x="220" y="350" font-size="26">Sample note</text></svg>'))
         if path.startswith("/api/"):
+            if path == "/api/chatgpt/pipe-azimuth":
+                # Local coordinate preview receives only the two IDs.
+                assert json.loads(request.post_data) in [
+                    {"source":"3389","destination":"3394"},
+                    {"source":"3394","destination":"to 3389"},
+                ]
+                return req.fulfill(json={"status":"unknown_crs"})
             if request.method in ("PUT", "POST"):
                 writes.append((path, request.method))
             if path == "/api/settings" and request.method == "POST":
@@ -145,6 +155,21 @@ def check(browser):
         expect(f("#metricCards")).to_be_hidden()
         f("#nextAction").click()
         expect(f("#remainingCount")).to_contain_text("3 awaiting")
+        expect(f("#checkCount")).to_contain_text("2")
+        f('[data-question="Field-note checks"]').click()
+        expect(f("#remainingCount")).to_contain_text("2 shown")
+        f("#reviewFirst").click()
+        expect(f(".note-checks")).to_contain_text("outside the azimuth range")
+        move = frame.get_by_role("button", name="Move 3394 to destination")
+        move.click()
+        expect(f(".p-az")).to_have_value("")
+        expect(f(".p-to")).to_have_value("3394")
+        expect(f(".note-checks")).to_contain_text("Draft only")
+        frame.get_by_role("button", name="Undo suggestion").click()
+        expect(f(".p-az")).to_have_value("3394")
+        expect(f(".p-to")).to_have_value("")
+        assert rows[0]["pipes"][0]["azimuth_deg"] == 3394
+        f("#modalClose").click()
         f("#surveyQuestion").fill("Find point 3394")
         f("#surveyQuestion").press("Enter")
         expect(f("#surveyAnswer")).to_contain_text("1 of 4")
@@ -164,17 +189,23 @@ def check(browser):
         f("#reviewFirst").click()
         expect(f("#editPointId")).to_have_value("3389")
         f('[data-zoom="in"]').click()
+        move.click()
         f("#editNotes").fill("Confirmed in book")
         f("#nextResultBtn").click()
         expect(f("#editPointId")).to_have_value("3389")
         f("#acceptNext").click()
         expect(f(".toast.error").last).to_contain_text("revision conflict")
         expect(f("#editNotes")).to_have_value("Confirmed in book")
+        expect(f(".p-to")).to_have_value("3394")
+        assert rows[0]["pipes"][0]["azimuth_deg"] == 3394
         assert not any(path.endswith("/accept") for path, _ in writes)
         fail["save"] = False
         f("#acceptNext").click()
         expect(f("#editPointId")).to_have_value("3394")
         assert rows[0]["notes"] == "Confirmed in book" and rows[0]["review_state"] == "ACCEPTED"
+        assert rows[0]["pipes"][0]["azimuth_deg"] is None
+        assert rows[0]["pipes"][0]["connected_point_raw"] == "3394"
+        expect(f(".note-checks")).to_contain_text("No conflicts")
         page.set_viewport_size({"width": 1024, "height": 700})
         expect(f("#acceptNext")).to_be_visible()
         f("#editNotes").press("Control+Enter")
@@ -183,6 +214,7 @@ def check(browser):
         assert not any(path.endswith("/analyze") or "/chatgpt/" in path for path, _ in writes)
         f("#checkPackage").click()
         expect(f("#modalBody")).to_contain_text("1 awaiting review")
+        expect(f("#seeChecks")).to_contain_text("0")
         f("#seePending").click()
         expect(f("#remainingCount")).to_contain_text("1 shown")
         f("#reviewFirst").click()
