@@ -24,6 +24,16 @@ Choose **Review structures → Field-note checks** to see structures with possib
 - A matching point number in the angle box may be moved to an empty destination. A single misread character such as 33B9 may suggest 3389 if that point explicitly refers back. The app never fills in a measured depth or substitutes a calculated azimuth.
 - Suggestions change only the open draft. Use **Undo suggestion** before further pipe edits, or close without saving to discard changes. **Save** records your edit. **Accept** verifies the record. These checks are local and advisory.
 
+## Learn from verified corrections
+
+Under **Review structures → Local learning**, choose **Enable local learning** for this project and client profile. Learning starts off. It uses future acceptances from the current Windows account. People sharing the same Windows account and project share that learning history.
+
+- Check the original page, correct the label and choose **Accept**. **Save** alone leaves the record editable and does not teach a correction.
+- If you correct PYC to PVC on two different points with matching structure codes and field-note formats, the next matching unreviewed point can offer **Use PVC**. The panel lists supporting point IDs. A conflicting reading suspends the suggestion.
+- Only records with one evidence entry and one pipe qualify. For a misread character in a destination ID, the proposed point must also have a unique written connection back. A suggestion edits your draft. The app never learns replacement depths, diameters, angles or coordinates.
+- **Pause learning** stops new examples and hides learned suggestions. **Forget learning** clears local learning for this project and client and turns it off. Both leave the project, original pages, existing profile training and review history intact. Undoing an acceptance removes its support on refresh.
+- Learning stores fingerprints in the local SurveySync settings folder. It uses no cloud service. The patterns depend on active accepted results, so moving the project or replacing its results can remove suggestions.
+
 ## Optional ChatGPT review
 
 Choose **Optional ChatGPT review**, connect your account and choose **Load models & pages**. Select a model and page, then choose **Preview & read page locally**. An elapsed timer shows progress. You can see the selected image while OCR runs locally. Errors appear beside the preview button. The approval box stays locked until the returned image matches the local preview. Review the final status before approving any upload.

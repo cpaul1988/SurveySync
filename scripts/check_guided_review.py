@@ -38,7 +38,14 @@ def check(browser):
     rows[0]["pipes"][0]["connected_point_id"] = "3394"
     rows[0]["pipes"][0]["azimuth_deg"] = 3394
     rows[-1]["pipes"][0]["connected_point_raw"] = "to 3389"
+    for example in (rows[0], rows[-1]):
+        example["pipes"][0]["material"] = "PYC"
+    rows[0]["evidence_records"][0].update(matched_point_id="3389", pipes=[{"material":"PYC"}])
+    learning = {"enabled":False, "scope":"local-demo", "stored":False, "rules":[]}
+    rule = dict(code="MH", field="material", original="PYC", replacement="PVC", profile="", template="",
+                count=2, examples=["3300","3301"], status="ready")
     data = {
+        "/api/correction-learning": learning,
         "/api/chatgpt/status": {"csrf": "synthetic", "profiles": []},
         "/api/ai/status": {"automatic_plan":{"effective_provider":"hybrid"},"no_cloud_fallback":True,
                            "ollama":{"models":["qwen3-vl:2b-instruct"],"ready":True}},
@@ -78,6 +85,11 @@ def check(browser):
                 return req.fulfill(json={"status":"unknown_crs"})
             if request.method in ("PUT", "POST"):
                 writes.append((path, request.method))
+            if path == "/api/correction-learning" and request.method == "POST":
+                change = json.loads(request.post_data)
+                assert change["scope"] == "local-demo"
+                enabled = change["action"] == "enable"
+                learning.update(enabled=enabled,stored=change["action"]!="forget",rules=[rule] if enabled else [])
             if path == "/api/settings" and request.method == "POST":
                 saved = json.loads(request.post_data)
                 assert saved["status_rule"] == "POINT_ID_FOUND" and saved["rod_bust_enabled"] is False
@@ -156,10 +168,20 @@ def check(browser):
         f("#nextAction").click()
         expect(f("#remainingCount")).to_contain_text("3 awaiting")
         expect(f("#checkCount")).to_contain_text("2")
+        f("#localLearning summary").click()
+        frame.get_by_role("button",name="Enable local learning").click()
+        expect(f("#localLearning summary")).to_contain_text("1 ready")
+        expect(f(".learning-body")).to_contain_text("3300, 3301")
         f('[data-question="Field-note checks"]').click()
         expect(f("#remainingCount")).to_contain_text("2 shown")
         f("#reviewFirst").click()
         expect(f(".note-checks")).to_contain_text("outside the azimuth range")
+        expect(f(".note-checks")).to_contain_text("3300, 3301")
+        frame.get_by_role("button",name="Use PVC",exact=True).click()
+        expect(f(".p-mat")).to_have_value("PVC")
+        assert rows[0]["pipes"][0]["material"] == "PYC"
+        frame.get_by_role("button",name="Undo suggestion").click()
+        expect(f(".p-mat")).to_have_value("PYC")
         move = frame.get_by_role("button", name="Move 3394 to destination")
         move.click()
         expect(f(".p-az")).to_have_value("")
@@ -170,6 +192,16 @@ def check(browser):
         expect(f(".p-to")).to_have_value("")
         assert rows[0]["pipes"][0]["azimuth_deg"] == 3394
         f("#modalClose").click()
+        frame.get_by_role("button",name="Pause learning").click()
+        expect(f("#localLearning summary")).to_contain_text("Paused")
+        f("#reviewFirst").click()
+        expect(f(".note-checks")).to_contain_text("outside the azimuth range")
+        expect(frame.get_by_role("button",name="Use PVC",exact=True)).to_have_count(0)
+        f("#modalClose").click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        frame.get_by_role("button",name="Forget learning").click()
+        expect(f("#localLearning summary")).to_contain_text("Off")
+        f("#localLearning summary").click()
         f("#surveyQuestion").fill("Find point 3394")
         f("#surveyQuestion").press("Enter")
         expect(f("#surveyAnswer")).to_contain_text("1 of 4")

@@ -23,14 +23,14 @@
       if (/^0\d+$/.test(id)) padded.add(id.replace(/^0+/,''));
       points.set(id,points.has(id) ? null : {row,refs:references(row.pipes || [])});
     }
-    return {points,padded};
+    return {points,padded,rules:root.reviewLearning?.forRows(rows)};
   }
   const lookalikes = {B:'8',I:'1',L:'1',O:'0',S:'5',Z:'2'};
   function possibleId(id) {
     if (!/^(?=[0-9BILOSZ]{4,16}$)\d*[BILOSZ]\d*$/.test(id)) return '';
     return id.replace(/[BILOSZ]/,letter => lookalikes[letter]);
   }
-  function inspect(row,index) {
+  function inspect(row,index,original=row) {
     const {points,padded} = index;
     const src = key(row.point_id), pipes = row.pipes || [];
     const own = points.get(src), refs = references(pipes);
@@ -48,6 +48,14 @@
       const az = p.azimuth_deg, leader = p.leader_direction_deg;
       const raw = clean(p.connected_point_raw), id = destination(raw);
       const target = points.get(id);
+      const learned = (field,value) => own && pipes.length === 1 &&
+        root.reviewLearning?.match(index.rules,original,field,value);
+      const material = learned('material',p.material);
+      if (material?.status === 'ready') {
+        add(i,'.p-mat','You previously corrected ' + material.original + ' to ' + material.replacement + '.',
+          root.reviewLearning.explain(material),
+          {label:'Use ' + material.replacement,values:{'.p-mat':material.replacement}});
+      }
       if (p.dip == null && row.dip_status === 'YES') {
         add(i,'.p-dip','Dip is marked YES but the depth is blank.','Read the depth at this end of the pipe.');
       } else if (p.dip < 0 || p.dip > 80) {
@@ -75,12 +83,18 @@
       }
       if (!raw) return;
       if (!id || !points.has(id)) {
-        const guess = possibleId(id), match = points.get(guess);
+        const rule = learned('destination',raw);
+        const candidate = rule?.status === 'ready' ? id.replace(rule.original,rule.replacement) : '';
+        const standard = possibleId(id);
+        const disputed = rule?.status === 'conflict' || (standard && candidate && candidate !== standard);
+        const guess = disputed ? '' : candidate || standard, match = points.get(guess);
         const corroborated = src && own && guess && src !== guess && match?.refs.get(src) &&
           refs.get(id) === p && !refs.has(guess) &&
-          pipes.filter(other => possibleId(destination(other.connected_point_raw)) === guess).length === 1;
+          (candidate || pipes.filter(other => possibleId(destination(other.connected_point_raw)) === guess).length === 1);
         add(i,'.p-to',!id ? 'The destination is unclear.' : 'No imported point matches “' + raw + '”.',
-          corroborated ? 'Point ' + guess + ' has a written return to ' + src + '. Check both pages for a misread character.' :
+          disputed ? 'Local corrections disagree. Check both pages manually.' :
+          corroborated ? 'Point ' + guess + ' has a written return to ' + src + '. ' +
+            (candidate ? root.reviewLearning.explain(rule) : 'Check both pages for a misread character.') :
           'Check the written ID and the imported point list.',
           corroborated ? {label:'Use point ' + guess,values:{'.p-to':guess}} : null);
         return;
@@ -110,7 +124,7 @@
   // refreshResults and refreshLiveViews replace the full results array.
   let previous, snapshot;
   function scan(rows) {
-    if (rows === previous) return snapshot;
+    if (rows === previous && snapshot.index.rules === root.reviewLearning?.forRows(rows)) return snapshot;
     const index = build(rows), flagged = new Set();
     for (const row of rows) if (inspect(row,index).length) flagged.add(row);
     snapshot = {index,flagged};
@@ -126,7 +140,7 @@
     $('.review-summary',form).after(host);
     let undo = null;
     const draft = () => ({point_id:$('#editPointId').value.trim(),dip_status:$('#editDipStatus').value,pipes:collectPipes()});
-    const stale = () => !host.isConnected || results !== rows || state?.job?.running || state?.import_job?.running ||
+    const stale = () => !host.isConnected || index.rules !== root.reviewLearning?.forRows(rows) || results !== rows || state?.job?.running || state?.import_job?.running ||
       (state?.project_revision != null && resultsRevision !== state.project_revision);
     function button(parent,label,fn,style='subtle') {
       const b = document.createElement('button');
@@ -149,7 +163,7 @@
         host.textContent = 'Reopen the current point after saving or refreshing to run checks on its latest connections.';
         return;
       }
-      const list = inspect(current,index);
+      const list = inspect(current,index,row);
       const heading = document.createElement('strong');
       heading.textContent = list.length ? 'Field-note checks · ' + list.length + ' to review' : 'No conflicts found by local checks';
       host.append(heading);

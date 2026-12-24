@@ -255,7 +255,17 @@ async function refreshLiveViews(job=null){if(liveRefreshBusy)return;liveRefreshB
 function startJobPolling(){if(jobTimer)return;liveSeqSeen=-1;jobTimer=setInterval(async()=>{try{const job=await api('/api/job');if(state)state.job=job;renderJob(job);const seq=Number(job.live_update_seq||0);if(job.running&&seq!==liveSeqSeen){liveSeqSeen=seq;refreshLiveViews(job)}if(!job.running){clearInterval(jobTimer);jobTimer=null;liveSeqSeen=-1;await loadState();await Promise.all([refreshResults(),loadCandidates(),loadNetwork()]);if(job.complete)toast(job.message||'Analysis complete');else if(job.error)toast(job.error,'error')}}catch{}},750);}
 
 // Results / review -------------------------------------------------------------
-async function refreshResults(){[results,unmatched]=await Promise.all([api('/api/results',{timeoutMs:120000}),api('/api/unmatched',{timeoutMs:120000})]);resultsLoaded=true;resultsRevision=state?.project_revision??resultsRevision;renderResults();renderUnmatched();}
+async function refreshResults(){
+  const [rows,missing,learning]=await Promise.all([api('/api/results',{timeoutMs:120000}),
+    api('/api/unmatched',{timeoutMs:120000}),globalThis.reviewLearning?.load()]);
+  results=rows;
+  unmatched=missing;
+  resultsLoaded=true;
+  resultsRevision=state?.project_revision??resultsRevision;
+  globalThis.reviewLearning?.show(rows,learning);
+  renderResults();
+  renderUnmatched();
+}
 async function ensureResultsLoaded(){if(resultsLoaded&&resultsRevision===(state?.project_revision??resultsRevision)){renderResults();renderUnmatched();return}try{await refreshResults()}catch(e){toast(`Could not load results: ${e.message}`,'error')}}
 function filteredResults(){const focus=$('#focusFilter')?.value||'';
 const match=globalThis.fieldTools?.matchQuery(results,focus);
