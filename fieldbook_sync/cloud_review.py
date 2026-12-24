@@ -30,17 +30,23 @@ class NoteResult(BaseModel):
     entries: list[Reading] = Field(max_length=1000)
 
 
-def _local_preview(page, app_root):
+def _local_preview(page, app_root, cache_dir=None):
     """Keep worker errors private and expose only fixed status codes."""
-    from .ocr_local import run_paddle_page, paddle_python_path, paddle_bridge_path
+    from .ocr_local import PaddleCancelled, run_paddle_page, paddle_python_path, paddle_bridge_path
     from .evidence_pipeline import paddle_payload_text
 
     try:
-        text = paddle_payload_text(run_paddle_page(page, app_root, timeout=90))
+        deadline = time.monotonic() + 150
+        text = paddle_payload_text(run_paddle_page(
+            page, app_root, timeout=90, cache_dir=cache_dir,
+            cancel_check=lambda: time.monotonic() >= deadline,
+        ))
         return text, "available" if text.strip() else "no_text"
-    except subprocess.TimeoutExpired:
+    except (PaddleCancelled, subprocess.TimeoutExpired, TimeoutError):
         return "", "timeout"
-    except (*SAFE_ERRORS, subprocess.SubprocessError):
+    except (*SAFE_ERRORS, subprocess.SubprocessError) as exc:
+        if isinstance(exc, RuntimeError) and "produced no progress" in str(exc):
+            return "", "timeout"
         if not paddle_python_path(app_root).is_file():
             return "", "missing_runtime"
         if not paddle_bridge_path(app_root).is_file():
@@ -357,7 +363,10 @@ def build_router(current_runtime, *, app_root: Path):
             from PIL import Image, ImageOps
 
             root = runtime.storage.root.resolve(strict=True)
-            path = Path(page.image_path).resolve(strict=True)
+            try:
+                path = Path(page.image_path).resolve(strict=True)
+            except OSError:
+                raise ConnectionError("Page image is unavailable. Check the active project and reload local pages.") from None
             pages_dir = Path(getattr(runtime.storage, "page_dir", root)).resolve(strict=True)
             if not pages_dir.is_relative_to(root) or not path.is_relative_to(pages_dir):
                 raise ConnectionError("Select an imported page in the current project.")
@@ -385,12 +394,25 @@ def build_router(current_runtime, *, app_root: Path):
         page_id: str
         model: str = Field(min_length=1, max_length=200)
 
+    @router.post("/preview-image")
+    def preview_image(body: Preview):
+        """Show the exact local image before starting OCR. Never issue an approval here."""
+        def prepare():
+            _, image, _ = page_data(body.page_id)
+            if not image or len(image) > 12 * 1024 * 1024:
+                raise ConnectionError("Select a page image smaller than 12 MB.")
+            return {"page_id": body.page_id, "image_png": base64.b64encode(image).decode("ascii")}
+
+        return safe(prepare)
+
     @router.post("/preview")
     def preview(body: Preview):
         def prepare():
             page, image, project = page_data(body.page_id)
             # The project owns the input image, never the Python runtime or worker.
-            local, ocr_status = _local_preview(page, app_root)
+            local, ocr_status = _local_preview(
+                page, app_root, getattr(current_runtime(), "ocr_cache_dir", None)
+            )
             result = service.preview(project, body.page_id, image, local, body.model)
             return result | {
                 "local_ocr_available": bool(local.strip()),

@@ -747,8 +747,11 @@ def _run_paddle_views(
                 pass
 
 
-def run_paddle_page(page: FieldBookPage, app_root: Path, timeout: int = 900) -> dict:
-    return {"ok": True, "results": run_paddle_pages([page], app_root, timeout=timeout)}
+def run_paddle_page(page: FieldBookPage, app_root: Path, timeout: int = 900, *,
+                    cache_dir=None, cancel_check=None) -> dict:
+    return {"ok": True, "results": run_paddle_pages(
+        [page], app_root, timeout=timeout, cache_dir=cache_dir, cancel_check=cancel_check
+    )}
 
 
 def _edit_distance_at_most_one(a: str, b: str) -> bool:
@@ -779,6 +782,32 @@ def _edit_distance_at_most_one(a: str, b: str) -> bool:
     return True
 
 
+def _near_targets(token: str, targets: set[str], digits_only: bool, exact: set[str]) -> list[str]:
+    """Stop at the second match. Only a unique OCR hint can be used for routing."""
+    if digits_only and len(targets) >= 256 and 4 <= len(token) <= 16:
+        # Probe the one-edit neighborhood, not every survey point. Include
+        # non-digit OCR substitutions such as 33B9. Never "repair" the original.
+        neighbors = set()
+        for i in range(len(token) + 1):
+            left, right = token[:i], token[i:]
+            if right:
+                neighbors.add(left + right[1:])
+            for digit in "0123456789":
+                neighbors.add(left + digit + right)
+                if right:
+                    neighbors.add(left + digit + right[1:])
+        candidates = neighbors.intersection(targets)
+    else:
+        candidates = targets
+    hits = []
+    for target in candidates:
+        if target not in exact and len(target) >= 4 and _edit_distance_at_most_one(token, target):
+            hits.append(target)
+            if len(hits) == 2:
+                break
+    return hits
+
+
 def locate_target_ids(
     page: FieldBookPage,
     payload: dict,
@@ -786,7 +815,8 @@ def locate_target_ids(
     *,
     include_near_matches: bool = False,
 ) -> list[OcrCandidate]:
-    targets = {normalize_point_id(x) for x in target_point_ids if normalize_point_id(x)}
+    targets = {value for x in target_point_ids if (value := normalize_point_id(x))}
+    digits_only = all(t.isascii() and t.isdecimal() for t in targets)
     analysis_path = page.enhanced_image_path if page.enhanced_image_path and Path(page.enhanced_image_path).exists() else page.image_path
     with Image.open(analysis_path) as im:
         width, height = im.size
@@ -806,7 +836,11 @@ def locate_target_ids(
             token_norms.append((token, normalized))
             if normalized in targets:
                 matches.append((token, normalized, True))
-        if not matches:
+        if not matches and digits_only:
+            # Same alphanumeric boundaries as the general fallback, in one scan.
+            tokens_seen = dict.fromkeys(re.findall(r"(?<![A-Za-z0-9])[0-9]+(?![A-Za-z0-9])", text, re.I))
+            matches.extend((t, t, True) for t in tokens_seen if t in targets)
+        elif not matches:
             # Fall back to exact substring matching for IDs separated by punctuation OCR omitted.
             for target in targets:
                 if target and re.search(rf"(?<![A-Za-z0-9]){re.escape(target)}(?![A-Za-z0-9])", text, flags=re.I):
@@ -822,10 +856,7 @@ def locate_target_ids(
             for raw_token, normalized in token_norms:
                 if normalized in targets or len(normalized) < 4:
                     continue
-                plausible = [
-                    target for target in targets
-                    if target not in exact_targets and len(target) >= 4 and _edit_distance_at_most_one(normalized, target)
-                ]
+                plausible = _near_targets(normalized, targets, digits_only, exact_targets)
                 if len(plausible) == 1:
                     matches.append((raw_token, plausible[0], False))
 
@@ -855,7 +886,9 @@ def locate_target_ids(
     return deduped
 
 
-_NUM_TOKEN = r"[0-9]{1,3}(?:\.[0-9]+)?"
+# Never consume a three-digit prefix/suffix of a longer point number or
+# backtrack from an invalid decimal to a seemingly valid integer.
+_NUM_TOKEN = r"(?<![0-9.])[0-9]{1,3}(?:\.[0-9]+)?(?![0-9]|[.][0-9])"
 _NUM = rf"({_NUM_TOKEN})"
 _PIPE_MATERIAL = r"RCP|PVC|CMP|HDPE|VCP|DIP"
 
@@ -893,7 +926,10 @@ def _comparison_measurements(text: str) -> tuple[list[float], list[float], list[
     ``DIP`` token contextually and protect tokens already used as a dip label from the
     pipe-material parser (and vice versa).
     """
-    text = text or ""
+    # Double prime, smart quotes and two single ticks are common inch marks.
+    # Normalize only the comparison copy. Never rewrite the original OCR text.
+    text = (text or "").translate(str.maketrans({"″": '"', "“": '"', "”": '"', "′": "'"}))
+    text = text.replace("''", '"')
     dips: list[float] = []
     diameters: list[float] = []
     protected_dip_label_spans: list[tuple[int, int]] = []
@@ -959,7 +995,11 @@ def _comparison_measurements(text: str) -> tuple[list[float], list[float], list[
     azimuths = _numeric_hits([
         rf"\b(?:az|azi|azimuth)\s*[:=#-]?\s*{_NUM}",
     ], text)
-    return _dedupe_numbers(dips), _dedupe_numbers(diameters), _dedupe_numbers(azimuths)
+    # Explicit point references stay in the point/connection workflow.
+    # Out-of-range numbers are not bearings and must never wrap modulo 360.
+    return _dedupe_numbers(dips), _dedupe_numbers(diameters), _dedupe_numbers(
+        [v for v in azimuths if 0 <= v <= 360]
+    )
 
 def _compare_ocr_values(text: str, evidence: PageEvidence) -> tuple[bool | None, str]:
     """Compare clearly labeled PaddleOCR text with Qwen structured extraction.
@@ -979,7 +1019,10 @@ def _compare_ocr_values(text: str, evidence: PageEvidence) -> tuple[bool | None,
     explicit_no = bool(re.search(r"\b(?:not\s+dipped|no\s+dips?|no\s+dip|not\s+opened|N/?D)\b", text, flags=re.I))
     explicit_yes = bool(re.search(r"\b(?:dipped|opened)\b", text, flags=re.I)) and not (explicit_no or explicit_cna or explicit_cnl)
 
+    ambiguous_az = re.search(r"\b(?:az|azi|azimuth)[ \t]*[:=#-]?[ \t]*[0-9]{4,}\b", text, re.I)
     if not (dips or diameters or azimuths or explicit_no or explicit_yes or explicit_cna or explicit_cnl):
+        if ambiguous_az:
+            return None, "Long number beside AZ may be a PointID. Verify the destination on the page."
         return None, "PaddleOCR located the PointID but did not expose labeled measurement text for independent comparison."
 
     q_pipes = evidence.pipes or []
@@ -1022,6 +1065,10 @@ def _compare_ocr_values(text: str, evidence: PageEvidence) -> tuple[bool | None,
     if explicit_cna: summary.append("CNA (Could Not Access)")
     if explicit_cnl: summary.append("CNL (Could Not Locate)")
     if explicit_yes: summary.append("explicit DIPPED")
+    if ambiguous_az:
+        summary.append("Long number beside AZ may be a PointID. Verify the destination on the page.")
+        if agree:
+            return None, "PaddleOCR comparison: " + "; ".join(summary)
     return agree, "PaddleOCR comparison: " + "; ".join(summary)
 
 

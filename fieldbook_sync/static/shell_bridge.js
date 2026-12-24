@@ -69,6 +69,11 @@
     else if (name === 'feedback_log') result = openFeedbackLog();
     else if (name === 'rod_height_qc') result = document.getElementById('rodBustBtn')?.click();
     else if (name === 'command') result = command(value);
+    else if (name === 'health' && state?.project_context?.project_id === value.projectId &&
+             document.querySelector('#tab-review.active') && !document.querySelector('#modal:not(.hidden)')) {
+      globalThis.fieldGuide.clearFilters(value.focus === 'todo' ? 'todo' : '');
+      if (value.focus === 'unmatched') document.getElementById('unmatchedTable')?.closest('article')?.scrollIntoView();
+    }
     Promise.resolve(result).catch(error => toast(error.message, 'error'));
   }
   window.ssFieldBookClient = {

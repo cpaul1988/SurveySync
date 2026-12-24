@@ -85,6 +85,7 @@ from .ai_reader import (
 from .exporter import create_export_zip, direct_export_text
 from .arcgis_integration import export_to_arcgis, find_arcgis_products, list_project_maps
 from .image_processing import crop_normalized_bbox, ensure_enhanced_pages, ensure_enhanced_pages_parallel
+from .correction_learning import build_router as build_learning_router, record_acceptance
 from .intelligence import infer_network, refresh_intelligence, refresh_result_intelligence
 from .ocr_local import (
     PaddleCancelled, clear_ocr_cache, compare_ocr_to_evidence, locate_target_ids,
@@ -3587,6 +3588,7 @@ def api_accept_result(point_id: str) -> dict:
         after = result.model_dump(mode="json")
         _record_history_locked("Accept result", point_id, before, after, "Verified by operator")
         runtime.storage.save()
+        record_acceptance(runtime.storage, result)
         return result.model_dump(mode="json")
 
 
@@ -4347,6 +4349,7 @@ from .profile_routes import (
     api_teach_result_to_profile as api_teach_result_to_profile,
 )
 app.include_router(profile_routes_router)
+app.include_router(build_learning_router(lambda: runtime))
 
 
 from .vision_pipeline import (

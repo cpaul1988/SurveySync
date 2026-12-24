@@ -1,3 +1,27 @@
+# SurveySync 9.5.4-beta.4 — Guided field-book review
+
+## Try the guided workflow
+
+1. Open a project on Home and choose **Process field books**. The dashboard shows the next step. **Quick tour** includes a practice question that leaves your data untouched.
+2. Select a client profile. Drop a job folder or choose **Choose job folder**. Tick only the point files and field-book pages for this job. Check the filenames and import each group. Replacing an input clears the previous results. Save a project snapshot first if you need them.
+3. Analyze the field book and choose **Review structures**. **Exceptions only** includes flagged measurements, unresolved review statuses and missing points. **Review next** opens a record without a final decision in the filtered list.
+4. Compare each result with the original page. **Find point** centers on a recorded location when one is available. **Accept & next** or **Ctrl+Enter** saves and accepts the current point. Use **Save** to keep corrections without accepting.
+5. Choose **Check before export** to see outstanding items for the entire project. The filters only affect review. Check your coordinates, units and output format before exporting.
+
+## Optional ChatGPT review
+
+Choose **Optional ChatGPT review**, connect your account and choose **Load models & pages**. Select a model and page, then choose **Preview & read page locally**. An elapsed timer shows progress. You can see the selected image while OCR runs locally. Errors appear beside the preview button. The approval box stays locked until the returned image matches the local preview. Review the final status before approving any upload.
+
+Local browser tests used a synthetic page and simulated OCR. They covered early rendering, selection changes, unavailable files and errors without uploading data. Windows installer testing and Defender evidence are recorded separately. The installer is unsigned. Do not disable Windows protection.
+
+## Repeatable checks for this draft
+
+Run `node --test tests/fieldbook_guide.test.cjs` from the repository root. Run `python scripts/check_guided_review.py` with Playwright and Chromium installed. The latter loads both desktop pages against synthetic API responses. It exercises folder selection, review filters, save failure, keyboard acceptance, the empty-evidence case, export checks and returning to a point.
+
+These checks do not establish handwriting accuracy, live authentication, installer safety or compatibility with a particular laptop. The Windows release gate still includes the dependency audit. Resolve outstanding advisories before shipping.
+
+## Earlier builds
+
 # SurveySync 9.5.4-beta.3 — Windows test candidate
 
 - Import both ends of a pipe in the same planar survey grid. Review explicit destination references in FieldBookSync, then check written and calculated angles separately.

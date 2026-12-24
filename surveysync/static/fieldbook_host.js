@@ -70,6 +70,7 @@
   }
   function enter(tab) {
     wantedTab = tabs.has(tab) ? tab : 'dashboard';
+    if (pendingAction?.name==='health' && wantedTab!=='review') pendingAction=null;
     ensure(!!pendingAction);
   }
   function onReady(source, error = '') {
@@ -111,6 +112,7 @@
     if (allowed.has(cmd)) runCommand(cmd);
   }
   window.ssFieldBook = {enter, onReady, changedTab, openAction, syncProject, mayChangeProject,
+    queueReview:(focus,projectId)=>{ pendingAction={name:'health',value:{focus,projectId}}; },
     command, parentCommand, theme, lastTab:() => wantedTab};
   document.addEventListener('DOMContentLoaded', () => {
     el('fieldbookRetry').onclick = () => {

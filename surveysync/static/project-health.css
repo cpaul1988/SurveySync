@@ -1,0 +1,16 @@
+.project-health[hidden] { display:none !important }
+.project-health { margin:12px 0; border-inline-start:4px solid var(--line); min-width:0; overflow-wrap:anywhere }
+.project-health[data-tone=bad] { border-inline-start-color:var(--bad) }
+.project-health[data-tone=warn] { border-inline-start-color:var(--warn) }
+.project-health[data-tone=good] { border-inline-start-color:var(--good) }
+.project-health .ph-row,.project-health .ph-progress { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px }
+.project-health .ph-row { justify-content:space-between }
+.project-health .ph-row > div:first-child { flex:1 1 240px }
+.project-health .ph-row + .ph-row { border-top:1px solid var(--line); padding-top:12px; margin-top:12px }
+.project-health .ph-row h3,.project-health .ph-row p { margin:3px 0 }
+.project-health .ph-row b { display:inline-block }
+.project-health .ph-row b::first-letter { text-transform:uppercase }
+.project-health .ph-progress { padding:10px 12px; margin:12px 0; border-radius:8px; background:var(--panel2); font-size:13px }
+.project-health progress { width:106px; height:9px; accent-color:var(--accent) }
+.project-health summary { cursor:pointer; font-weight:600 }
+.project-health li { padding-block:3px }
