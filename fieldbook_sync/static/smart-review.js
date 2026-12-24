@@ -4,7 +4,7 @@
   const fields = [
     {field:'.p-dip',key:'dip',name:'Depth',unit:'',max:80,tolerance:0.08,
       read:/^(?:DIP|DEPTH)\s*[:=]?\s*(\d{1,2}(?:\.\d{1,3})?)\s*(?:FT|['′])?$/i},
-    {field:'.p-dia',key:'diameter_in',name:'Diameter',unit:' in',max:144,tolerance:0.75,
+    {field:'.p-dia',key:'diameter_in',name:'Diameter',unit:'″',max:144,tolerance:0.75,
       read:/^(?:(?:DIA(?:METER)?|Ø)\s*[:=]?\s*)?(\d{1,3}(?:\.\d{1,2})?)\s*(?:IN|["″])(?:\s+[A-Z]{2,8})?$/i},
     {field:'.p-az',key:'azimuth_deg',name:'Written azimuth',unit:'°',max:360,tolerance:3,
       read:/^(?:AZ|AZIMUTH)\s*[:=]?\s*(\d{1,3}(?:\.\d{1,4})?)\s*(?:°|DEG)$/i}

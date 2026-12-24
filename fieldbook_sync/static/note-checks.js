@@ -172,6 +172,10 @@
       }
       const current = draft();
       host.replaceChildren();
+      if (stale() || current.point_id !== row.point_id || cards.length!==1 || cards[0]!==originalCard) {
+        verifiedView=false;
+        $('#reviewImage')?.closest('.image-stage')?.querySelector('.smart-ink')?.remove();
+      }
       if (stale() || current.point_id !== row.point_id) {
         host.textContent = 'Reopen the current point after saving or refreshing to run checks on its latest connections.';
         return;
@@ -247,9 +251,11 @@
         });
         // A number input can normalize 003394 or 3.394e3 to 3394.
         // Never turn that normalization into an ID suggestion.
-        const plain = issue.comparison || issue.field !== '.p-az' || /^\d+$/.test($('.p-az',container).value) &&
-          $('.p-az',container).value === String(current.pipes[issue.i].azimuth_deg);
-        if (issue.change && issue.comparison && locate && !verifiedView) {
+        const angle = issue.field === '.p-az' ? $('.p-az',container).value : '';
+        const plain = issue.field !== '.p-az' || (issue.comparison ?
+          /^\d{1,3}(?:\.\d+)?$/.test(angle) :
+          /^\d+$/.test(angle) && angle === String(current.pipes[issue.i].azimuth_deg));
+        if (issue.change && plain && issue.comparison && locate && !verifiedView) {
           const hint = document.createElement('small');
           hint.textContent='Choose Show handwriting to compare before trying this value.';
           item.append(hint);

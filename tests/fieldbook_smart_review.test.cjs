@@ -70,3 +70,14 @@ test('preserve human edits, recorded zeros and unresolved differences',()=>{
   assert.equal(inspect(row,row,ev)[0].source,'Page record');
   assert.equal(inspect(row,row,ev)[0].change,null);
 });
+
+test('keep inch marks and degrees distinct and never suggest large changes',()=>{
+  const {row,ev}=example();
+  for (const pipe of [row.pipes[0],ev.pipes[0]]) Object.assign(pipe,{dip:3.65,diameter_in:11.5,azimuth_deg:129});
+  const both=inspect(row,row,ev);
+  assert.deepEqual(both.map(i=>i.change.label),['Try 12″ in draft','Try 130° in draft']);
+  row.pipes[0].azimuth_deg=3389;
+  row.pipes[0].diameter_in=24;
+  ev.pipes[0].diameter_in=12;
+  assert.ok(inspect(row,row,ev).every(item=>!item.change));
+});
