@@ -47,3 +47,8 @@
   #modal.review-modal .review-layout .image-frame {height:40vh}
   .point-rail input {width:100px}
 }
+@media(min-width:821px){
+  #modal.review-modal .review-layout {height:100%}
+  #modal.review-modal .review-form,#modal.review-modal .evidence-pane {overflow:auto;min-width:0;min-height:0}
+  #modal.review-modal .modal-body {overflow:hidden}
+}

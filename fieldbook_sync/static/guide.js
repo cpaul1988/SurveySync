@@ -7,15 +7,15 @@ window.fieldGuide = (() => {
     write(key, value) { try { localStorage.setItem(key,value); } catch { /* Optional. */ } }
   };
   const positionKey = () => {
-    const id = new URLSearchParams(location.search).get('ss_project');
+    const id = state?.project_context?.project_id;
     return id && id !== '__none__' ? 'fbs-place:' + id : null;
   };
   const unfinished = r => !['ACCEPTED','REJECTED'].includes(r.review_state);
   const flagged = r => r.qa_needs_review || r.qc_flags?.length ||
     ['REVIEW','NOT_FOUND'].includes(r.status) || r.dip_status === 'REVIEW' ||
     r.pipes?.some(p => p.qc_flags?.length);
-  const matches = r => {
-    switch ($('#focusFilter').value) {
+  const matches = (r,focus = $('#focusFilter').value) => {
+    switch (focus) {
       case 'issues': return !!flagged(r);
       case 'todo': return unfinished(r);
       case 'dips': return !r.pipes?.length || r.pipes.some(p => p.dip == null || p.dip === '');
@@ -36,9 +36,14 @@ window.fieldGuide = (() => {
     const busy = job.running || starting || importing || state.import_job?.running;
     const profile = !!state.selected_profile;
     const survey = state.survey_count > 0, pages = state.page_count > 0;
-    const hasResults = Object.values(state.status_counts || {}).some(n => n > 0) || job.complete;
-    const next = !profile ? 0 : !survey ? 1 : !pages ? 2 :
-      !hasResults || busy || job.error ? 3 : 4;
+    const hasResults = state.result_count != null ? state.result_count > 0 :
+      Object.values(state.status_counts || {}).some(n => n > 0);
+    const done = state.review_counts && (state.review_counts.ACCEPTED || 0) +
+      (state.review_counts.REJECTED || 0) === state.result_count;
+    const pendingSurvey = $('#surveyFiles').files.length > 0;
+    const pendingPages = $('#fieldbookFiles').files.length > 0;
+    const next = !profile ? 0 : !survey || pendingSurvey ? 1 : !pages || pendingPages ? 2 :
+      !hasResults || busy || job.error ? 3 : done ? 5 : 4;
     const labels = ['Profile','Survey points','Field book','Analyze','Review','Export'];
     const steps = $('#guideSteps');
     if (steps.dataset.step !== String(next)) {
@@ -50,13 +55,15 @@ window.fieldGuide = (() => {
     const inputs = [null,'survey','fieldbook'];
     const kind = inputs[next], input = kind && $('#' + kind + 'Files');
     const staged = input?.files.length;
-    const ready = profile && survey && pages && !busy;
+    const ready = profile && survey && pages && !busy && !pendingSurvey && !pendingPages;
     const description = [
       ['Choose a client profile','The profile identifies structure codes in your survey.','Choose profile',() => reveal('#profileSelect')],
       ['Add survey points','Choose a point file or drag it into Survey data.'],
       ['Add your field book','Choose a PDF or photos of your handwritten notes.'],
       ['Ready to analyze',state.survey_count + ' targets · ' + state.page_count + ' pages. Check your inputs below.','Analyze field book',startAnalysis],
-      ['Review the results',(state.qa_review_count || 0) + ' flagged for QA · Check the source pages before exporting.','Review structures',() => switchTab('review')]
+      ['Review the results',(state.qa_review_count || 0) + ' flagged for QA · Check the source pages before exporting.','Review structures',() => switchTab('review')],
+      ['Check before export','All structures have a review decision. Check remaining flags and unmatched notes.',
+        'Check full project',() => {switchTab('review'); preflight();}]
     ][next];
     if (kind) {
       description[2] = staged ? 'Import selected files (' + staged + ')' : 'Choose files';
@@ -80,12 +87,14 @@ window.fieldGuide = (() => {
     action.onclick = description[3];
     $('#goResume').hidden = !!busy || !state.reliability?.resumable_job;
     $('#folderPick').disabled = !!busy;
+    $('#clearStaged').hidden = !!busy || !(pendingSurvey || pendingPages);
+    $('#surveyFiles').disabled = $('#fieldbookFiles').disabled = !!busy;
     $('#analyzeHeroBtn').disabled = $('#analyzeBtn').disabled = !ready;
     $('#importSurveyBtn').disabled = $('#importFieldbookBtn').disabled = !!busy;
     $('#profileSelect').disabled = !!busy;
     const id = positionKey() && prefs.read(positionKey());
     const resume = $('#continueReview');
-    resume.hidden = !id || next !== 4;
+    resume.hidden = !id || next < 4;
     if (!resume.hidden) {
       resume.textContent = 'Continue · ' + id;
       resume.onclick = async () => {
@@ -101,6 +110,11 @@ window.fieldGuide = (() => {
   }
   function begin() {
     if (starting || importing || state?.job?.running || state?.import_job?.running) return false;
+    if ($('#surveyFiles').files.length || $('#fieldbookFiles').files.length) {
+      error('Import or clear the selected files before analyzing.');
+      return false;
+    }
+    if (state?.result_count && !confirm('Running analysis again will replace the current review results. Continue?')) return false;
     starting = true;
     error('');
     render();
@@ -121,6 +135,7 @@ window.fieldGuide = (() => {
   }
   async function preflight() {
     const button = $('#checkPackage');
+    if (button.disabled) return;
     button.disabled = true;
     button.textContent = 'Checking…';
     try {
@@ -129,6 +144,11 @@ window.fieldGuide = (() => {
       const pending = results.filter(unfinished).length;
       const issues = results.filter(flagged).length;
       const blocked = !results.length || state.job?.running || state.import_job?.running || importing || starting;
+      if (!$('#tab-review.active') || !$('#modal.hidden')) return;
+      const formats = [
+        ['/api/export','QA/GIS package'],['/api/export/dxf','CAD drawing (DXF)'],
+        ['/api/export/geojson','GeoJSON'],['/api/export/kml','Google Earth (KML)']
+      ];
       openModal('Check before export', `
         <h2>${results.length} structures in the full project</h2>
         <p>Export uses the full project. Screen filters only change the review list.</p>
@@ -137,8 +157,23 @@ window.fieldGuide = (() => {
         <div class="guide-row">
           <button class="btn secondary" id="seeFlags">View exceptions</button>
           <button class="btn secondary" id="seePending">Awaiting review</button>
-          ${blocked ? '' : '<a class="btn primary" href="/api/export">Export full QA/GIS package</a>'}
-        </div>`, 'DELIVERY');
+        </div>
+        <p>${state.survey_issue_count || 0} survey import issues · ${state.rod_height_bust_count || 0} possible rod-height errors</p>
+        ${blocked ? '' : `<div class="guide-row">
+          <label>Export format<select id="deliveryFormat" class="control">${formats.map(([url,name]) =>
+            `<option value="${url}">${name}</option>`).join('')}</select></label>
+          <a id="deliverNow" class="btn primary" href="/api/export">Export full project</a>
+        </div><p class="hint">Confirm your coordinate system and units. KML requires geographic coordinates for map placement.</p>`}`, 'DELIVERY');
+      if (!blocked) {
+        const format = $('#deliveryFormat');
+        const key = state.project_context?.project_id && 'fbs-export:' + state.project_context.project_id;
+        const last = key && prefs.read(key);
+        if (formats.some(([url]) => url === last)) format.value = last;
+        const link = $('#deliverNow');
+        format.onchange = () => { link.href = format.value; };
+        format.onchange();
+        link.onclick = () => { if (key) prefs.write(key,format.value); };
+      }
       $('#seeFlags').onclick = () => { closeModal(); clearFilters('issues'); };
       $('#seePending').onclick = () => { closeModal(); clearFilters('todo'); };
     } catch (e) { toast(e.message,'error'); }
@@ -169,6 +204,7 @@ window.fieldGuide = (() => {
   }
 
   // File names alone cannot establish ownership. Stage only explicitly chosen candidates.
+  const paths = new WeakMap();
   function chooseFiles(files) {
     const all = [...files], choices = [];
     for (const f of all) {
@@ -180,7 +216,7 @@ window.fieldGuide = (() => {
       <p>Check the files for this job. Staging replaces the current file selections. Imported data stays unchanged.</p>
       <p>${choices.length} candidates · ${all.length - choices.length} other files ignored</p>
       <div class="job-files">${choices.map(({file,kind},i) =>
-        `<label class="check"><input type="checkbox" value="${i}"><b>${kind === 'survey' ? 'Points' : 'Pages'}</b> ${esc(file.webkitRelativePath || file.name)}</label>`).join('')}</div>
+        `<label class="check"><input type="checkbox" value="${i}"><b>${kind === 'survey' ? 'Points' : 'Pages'}</b> ${esc(file.webkitRelativePath || paths.get(file) || file.name)}</label>`).join('')}</div>
       <p role="alert" id="choiceProblem"></p><button class="btn primary" id="stageJob">Stage selected files</button>`,'JOB FOLDER');
     $('#stageJob').onclick = () => {
       const selected = $$('.job-files input:checked').map(e => choices[Number(e.value)]);
@@ -205,7 +241,11 @@ window.fieldGuide = (() => {
   async function readDrop(entries) {
     const files = [];
     async function visit(entry) {
-      if (entry.isFile) files.push(await new Promise((ok,fail) => entry.file(ok,fail)));
+      if (entry.isFile) {
+        const file = await new Promise((ok,fail) => entry.file(ok,fail));
+        paths.set(file,entry.fullPath);
+        files.push(file);
+      }
       else if (entry.isDirectory) {
         const reader = entry.createReader();
         while (true) {
@@ -218,7 +258,7 @@ window.fieldGuide = (() => {
     for (const entry of entries) await visit(entry);
     return files;
   }
-  function init() {
+  function setupDashboard() {
     const advanced = $('#advancedView');
     const apply = () => document.body.classList.toggle('guided-mode',!advanced.checked);
     advanced.checked = prefs.read('fbs-advanced') === '1';
@@ -236,6 +276,13 @@ window.fieldGuide = (() => {
       if (r && !state?.job?.running) openResultReview(r.point_id);
     };
     $('#checkPackage').onclick = preflight;
+    $('#clearStaged').onclick = () => {
+      for (const input of [$('#surveyFiles'),$('#fieldbookFiles')]) {
+        input.value = '';
+        input.dispatchEvent(new Event('change'));
+      }
+      error('');
+    };
     $('#folderPick').onclick = () => $('#jobFolder').click();
     $('#jobFolder').onchange = e => {
       if (e.target.files.length) chooseFiles(e.target.files);
@@ -326,6 +373,25 @@ window.fieldGuide = (() => {
     }
     tools.onclick = e => { if (e.target.dataset.zoom) zoom(e.target.dataset.zoom); };
     const ready = () => zoom(valid ? 'point' : 'fit');
+    const selector = $('#relationshipPipeSelect');
+    if (selector && ev.spatial_evidence?.status === 'complete') {
+      selector.addEventListener('change', () => {
+        const pipe = ev.pipes?.[Number(selector.value)];
+        const ids = new Set(pipe?.association_text_ids || []);
+        const region = ev.spatial_evidence.text_regions?.find(item => ids.has(item.id));
+        const b = region?.bbox;
+        if (!Array.isArray(b) || b.length !== 4 || !b.every(n => Number.isFinite(n) && n >= 0 && n <= 1000) ||
+            b[0] >= b[2] || b[1] >= b[3]) return ready();
+        $('.img-mode[data-mode="original"]').click();
+        const toggle = $('#relationshipOverlayToggle');
+        if (!toggle.checked) toggle.click();
+        level = Math.min(5,Math.max(1,650/(b[2]-b[0])));
+        stage.style.width = (level*100) + '%';
+        $('output',tools).textContent = 'Linked text · ' + Math.round(level*100) + '%';
+        frame.scrollLeft = (b[0]+b[2])/2000*stage.clientWidth - frame.clientWidth/2;
+        frame.scrollTop = (b[1]+b[3])/2000*stage.clientHeight - frame.clientHeight/2;
+      });
+    }
     if (image.complete && image.naturalWidth) ready();
     else image.addEventListener('load',ready,{once:true});
     image.onerror = () => { $('output',tools).textContent = 'Page unavailable. Check the source file.'; };
@@ -351,7 +417,10 @@ window.fieldGuide = (() => {
         `<button type="button" data-point="${esc(row.point_id)}" aria-current="${row.point_id === r.point_id}">
           <b>${esc(row.point_id)}</b><small>${esc(row.review_state || 'UNREVIEWED')}${flagged(row) ? ' · QA' : ''}</small></button>`).join('');
       const active = $('[aria-current="true"]',options);
-      if (active) options.scrollTop = active.offsetTop - options.clientHeight / 2;
+      if (active) {
+        options.scrollTop = active.offsetTop - options.clientHeight / 2;
+        options.scrollLeft = active.offsetLeft - options.clientWidth / 2;
+      }
     }
     $('input',rail).oninput = e => show(e.target.value);
     rail.onclick = e => {
@@ -362,8 +431,6 @@ window.fieldGuide = (() => {
     zoomTools(ev);
     $('#prevResultBtn').setAttribute('aria-label','Previous point');
     $('#nextResultBtn').setAttribute('aria-label','Next point');
-    $('#acceptResultBtn').insertAdjacentHTML('afterend',
-      '<button id="acceptNext" class="btn primary" title="Ctrl+Enter" aria-keyshortcuts="Control+Enter">Accept &amp; next</button>');
     $('#acceptNext').disabled = !!state?.job?.running;
     $('#acceptNext').onclick = () => acceptCurrentReview(true);
     if (state?.job?.running) {
@@ -372,5 +439,5 @@ window.fieldGuide = (() => {
     }
   }
 
-  return {init,render,begin,finish,error,importBusy,matches,counts,review,canLeave,lock,unlock,saved,advance,busy:()=>saving};
+  return {setupDashboard,render,begin,finish,error,importBusy,matches,counts,review,canLeave,lock,unlock,saved,advance,busy:()=>saving};
 })();

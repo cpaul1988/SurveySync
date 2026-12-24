@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="/static/styles.css?v=9.5.4-beta.4" />
   <link rel="stylesheet" href="/surveysync-static/fieldbook-standard.css?v=9.5.4-beta.4">
   <link rel="stylesheet" href="/surveysync-static/fieldbook_host.css?v=9.5.4-beta.4">
-  <link rel="stylesheet" href="/surveysync-static/theme-branding.css?v=9.5.4-beta.4">
   <link rel="stylesheet" href="/static/guide.css?v=9.5.4-beta.4">
+  <link rel="stylesheet" href="/surveysync-static/theme-branding.css?v=9.5.4-beta.4">
 </head>
 <body class="fieldbook-workspace">
 <div id="startupSplash" class="startup-splash hide" aria-hidden="true" style="display:none"><span class="ss-brand-marks ss-brand-splash" data-ss-brand="splash"><img class="ss-brand-globe" id="startupBrandLogo" src="/surveysync-static/surveysync_globe.svg" alt="SurveySync globe"><img class="ss-client-logo" src="/static/edsi_mark.png" alt="EDSI" title="EDSI theme"></span></div>
@@ -80,7 +80,7 @@
       <button class="nav-btn" data-tab="batch"><span class="nav-ico">≡</span><span>Batch Queue</span><kbd>5</kbd></button>
       <div class="nav-label">CONFIGURE</div>
       <button class="nav-btn" data-tab="profiles"><span class="nav-ico">▤</span><span>Code Profiles</span></button>
-      <button class="nav-btn" data-tab="training"><span class="nav-ico">◎</span><span>Teach SurveySync</span></button>
+      <button class="nav-btn" data-tab="training" title="Field Note Trainer"><span class="nav-ico">◎</span><span>Teach SurveySync</span></button>
       <button class="nav-btn" data-tab="engine"><span class="nav-ico">✦</span><span>Processing settings</span></button>
       <button class="nav-btn" data-tab="history"><span class="nav-ico">↶</span><span>History</span></button>
     </nav>
@@ -148,6 +148,7 @@
           <div class="guide-row"><div class="eyebrow">FIELD BOOKS</div>
             <button class="btn subtle" id="walkthrough">Quick tour</button>
             <button class="btn secondary" id="folderPick">Choose job folder</button>
+            <button id="clearStaged" class="btn subtle" hidden>Clear file selections</button>
             <input type="file" id="jobFolder" webkitdirectory multiple hidden>
             <button class="btn subtle" id="goSettings">Processing settings</button>
             <label class="check"><input type="checkbox" id="advancedView"> Advanced</label>
@@ -186,7 +187,7 @@
         </article>
 
         <div class="two-col">
-          <article class="card guardrail"><div class="guard-icon">◇</div><div><div class="eyebrow">QA GUARDRAIL</div><h3>Uncertain handwriting never becomes a silent answer.</h3><p><b>YES</b> needs visible measurement or explicit dipped evidence. <b>NO</b> needs explicit not-dipped evidence. Conflicts and weak matches become <b>REVIEW</b>.</p></div></article>
+          <article class="card guardrail"><div class="guard-icon">◇</div><div><div class="eyebrow">QA GUARDRAIL</div><h3>Uncertain handwriting never becomes a silent answer.</h3><p>Check the selected status rule. A matching point ID alone does not confirm a dip. Use the original page to resolve uncertain measurements.</p></div></article>
           <article class="card autosave-card"><div class="eyebrow">PROJECT SAFETY</div><h3>Autosave + crash recovery</h3><p>Every committed edit is saved atomically. A one-generation recovery snapshot is retained locally.</p><div class="mini-stats"><span><b id="historyMini">0</b> edits</span><span><b id="verifiedMini">0</b> verified examples</span></div></article>
         </div>
       </section>

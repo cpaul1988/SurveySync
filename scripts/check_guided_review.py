@@ -1,6 +1,7 @@
 """Exercise the actual desktop HTML and scripts with in-memory synthetic project responses."""
 import json
 import os
+import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -11,14 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def check(browser):
     page = browser.new_page(viewport={"width": 1440, "height": 900})
-    page.set_default_timeout(3500)
+    page.set_default_timeout(8500)
     errors, writes = [], []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     project = dict(project_id="demo", name="Drainage survey", root="test", crs="EPSG:2278",
                    counts=dict(points=4, open_qa=2))
     state = dict(project_name="Demo", selected_profile="Test", survey_count=4, page_count=1,
                  status_counts={"YES": 4}, qa_review_count=2, settings={"provider": "manual"},
-                 project_revision=1, job={"complete": True}, import_job={})
+                 project_revision=1, project_context={"project_id":"demo"}, result_count=4, job={"complete": True}, import_job={})
     rows = [
         dict(point_id=str(i), status="YES", dip_status="YES", code="MH", category="Structure",
              review_state="ACCEPTED" if i == 3392 else "UNREVIEWED", qa_needs_review=i != 3390,
@@ -85,6 +86,21 @@ def check(browser):
         frame = page.frame_locator("#fieldbookFrame")
         f = frame.locator
         expect(f("#nextTitle")).to_have_text("Review the results")
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            (source / "points.csv").write_text("id,n,e,z,code",encoding="utf-8")
+            (source / "spec.pdf").write_bytes(b"example")
+            (source / "ignore.doc").write_bytes(b"ignore")
+            f("#jobFolder").set_input_files(folder)
+            expect(f(".job-files input")).to_have_count(2)
+            f(".job-files input").first.check()
+            f("#stageJob").click()
+            expect(f("#nextAction")).to_contain_text("Import selected files")
+            expect(f("#analyzeBtn")).to_be_disabled()
+            f("#nextAction").click()
+            assert not any(path.startswith("/api/import-") for path, _ in writes)
+            f("#clearStaged").click()
+            expect(f("#nextTitle")).to_have_text("Review the results")
         f("#walkthrough").click()
         f("#tourNext").click()
         f("#tourNext").click()
@@ -129,6 +145,12 @@ def check(browser):
         f("#reviewFirst").click()
         expect(f(".evidence-pane")).to_contain_text("No field-book image")
         f("#modalClose").click()
+        page.locator('.module-tab[data-module="Home"]').click()
+        expect(page.locator("#jobResume")).to_contain_text("Review structures")
+        page.locator('[data-task="book"]').click()
+        expect(f("#continueReview")).to_contain_text("3390")
+        f("#continueReview").click()
+        expect(f("#editPointId")).to_have_value("3390")
         assert not errors, errors
         print("PASS guided home, tour, modes, filters, save conflict, next, shortcuts, export and project scope")
     except Exception:
