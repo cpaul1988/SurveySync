@@ -240,6 +240,7 @@
       <section id="tab-map" class="view">
         <div class="view-head map-view-head"><div><div class="eyebrow">GIS MAP WORKSPACE</div><h1>Map & Network</h1><p>Review field-book results spatially, overlay GIS data, measure, trace connections, and compare against online basemaps.</p></div><div id="mapLegend" class="map-legend"></div></div>
         <div class="map-commandbar card">
+          <button id="pipeToggle" class="btn secondary" type="button" aria-controls="pipeQueue" aria-pressed="false" disabled>Review pipes</button>
           <div class="map-command-group"><span class="map-command-label">Basemap</span><select id="basemapSelect" class="control compact-control"><option value="none">No basemap</option><option value="aerial">Aerial</option><option value="navigation">Navigation</option><option value="topo">Topographic</option></select><label class="map-opacity-label" title="Basemap opacity">Opacity <input id="basemapOpacity" type="range" min="0" max="100" value="100"/></label></div>
           <div class="map-command-group"><button id="mapZoomIn" class="btn subtle map-icon-btn" title="Zoom in">+</button><button id="mapZoomOut" class="btn subtle map-icon-btn" title="Zoom out">−</button><button id="mapZoomBoxIn" class="btn subtle" data-map-tool="zoom-box-in" title="Magnifying glass: drag a rectangle to zoom to that extent">⌕ +</button><button id="mapZoomBoxOut" class="btn subtle" data-map-tool="zoom-box-out" title="Drag a rectangle to zoom out">⌕ −</button><button id="fitMapBtn" class="btn subtle">Fit</button><button id="mapPrevExtent" class="btn subtle map-icon-btn" title="Previous extent">←</button><button id="mapNextExtent" class="btn subtle map-icon-btn" title="Next extent">→</button></div>
           <div class="map-command-group"><button id="mapPanTool" class="btn subtle active" data-map-tool="pan">Pan</button><button id="mapIdentifyTool" class="btn subtle" data-map-tool="identify">Identify</button><button id="mapSelectTool" class="btn subtle" data-map-tool="select">Select</button><button id="mapMeasureDistance" class="btn subtle" data-map-tool="measure-distance">Distance</button><button id="mapMeasureArea" class="btn subtle" data-map-tool="measure-area">Area</button><button id="mapMeasureBearing" class="btn subtle" data-map-tool="measure-bearing">Bearing</button><button id="mapClearGraphics" class="btn subtle">Clear</button></div>
@@ -265,6 +266,17 @@
               <div id="mapPopup" class="map-popup hidden"></div>
             </div>
           </main>
+          <aside id="pipeQueue" class="card" hidden aria-label="Pipe review">
+            <div class="guide-row"><h3>Pipe review</h3><button id="pipeDone" class="btn subtle">Done</button></div>
+            <select class="control" id="pipeScope" aria-label="Pipe review filter">
+              <option value="flags">Flagged pairs</option><option value="conflict">Conflicts only</option><option value="all">All pairs</option>
+            </select>
+            <input class="control" type="search" id="pipeFind" placeholder="Find either point ID" aria-label="Find either point ID">
+            <div class="hint" id="pipeHint"></div>
+            <div class="guide-row"><button class="btn subtle" id="pipeBack" aria-label="Previous pairs">←</button>
+              <span id="pipeRange" role="status"></span><button class="btn subtle" id="pipeMore" aria-label="More pairs">→</button></div>
+            <div id="pipeItems"></div>
+          </aside>
           <aside class="card network-list map-network-panel"><div class="card-head"><div><div class="eyebrow">NETWORK QC</div><h2>Connections</h2></div><span id="edgeCountChip" class="chip">0</span></div><div class="network-panel-actions"><button id="mapConnectBtn" class="btn subtle">Connect selected</button><button id="mapTraceBtn" class="btn subtle">Trace connected</button><button id="mapProfileBtn" class="btn subtle">Profile</button><button id="mapExportSelectedBtn" class="btn subtle">Export selected</button></div><div id="networkEdges" class="edge-list"></div></aside>
         </div>
       </section>
@@ -414,6 +426,7 @@
 <script src="/static/menu_bootstrap.js?v=9.5.4-beta.4"></script>
 <script src="/static/relationship-review.js?v=9.5.4-beta.4"></script>
 <script src="/static/review-learning.js?v=9.5.4-beta.4"></script>
+<script src="/static/pipe-review.js?v=9.5.4-beta.4"></script>
 <script src="/static/note-checks.js?v=9.5.4-beta.4"></script>
 <script src="/static/local-tools.js?v=9.5.4-beta.4"></script>
 <script src="/static/guide.js?v=9.5.4-beta.4"></script>

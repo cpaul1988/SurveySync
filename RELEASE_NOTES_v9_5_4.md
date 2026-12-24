@@ -34,6 +34,15 @@ Under **Review structures → Local learning**, choose **Enable local learning**
 - **Pause learning** stops new examples and hides learned suggestions. **Forget learning** clears local learning for this project and client and turns it off. Both leave the project, original pages, existing profile training and review history intact. Undoing an acceptance removes its support on refresh.
 - Learning stores fingerprints in the local SurveySync settings folder. It uses no cloud service. The patterns depend on active accepted results, so moving the project or replacing its results can remove suggestions.
 
+## Review pipe connections on the map
+
+Open **Map & Network → Review pipes** after processing. Each pair of structures appears once. The count covers mapped network links, including links with an endpoint missing from the map. Check unlinked records separately under **Review structures → Field-note checks**.
+
+- Solid red marks a conflict. Dashed amber marks a link to verify. Choose **Locate** to center both points. Enable **Network connections** and **QA highlighting** to see the colored lines.
+- Click a highlighted line in Pan or Identify mode, or choose **Compare** in the list. Use **Show original pages** to inspect both ends. **Review point** opens the existing editor for that structure.
+- Written destinations, geometry suggestions and manual links are labeled separately. Only unambiguous written pairs are compared for material and diameter. Multiple pipes between the same structures need individual review. Direction arrows describe references and do not establish flow.
+- The comparison is read-only. **Done** returns to the regular connections list. Review highlights are excluded from SVG exports.
+
 ## Optional ChatGPT review
 
 Choose **Optional ChatGPT review**, connect your account and choose **Load models & pages**. Select a model and page, then choose **Preview & read page locally**. An elapsed timer shows progress. You can see the selected image while OCR runs locally. Errors appear beside the preview button. The approval box stays locked until the returned image matches the local preview. Review the final status before approving any upload.

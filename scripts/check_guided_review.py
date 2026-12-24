@@ -44,7 +44,24 @@ def check(browser):
     learning = {"enabled":False, "scope":"local-demo", "stored":False, "rules":[]}
     rule = dict(code="MH", field="material", original="PYC", replacement="PVC", profile="", template="",
                 count=2, examples=["3300","3301"], status="ready")
+    network_data = {
+        "geographic_ready":False, "live_preview":False,
+        "structures":[
+            dict(point_id="3389",easting=100,northing=100,code="MH",status="YES",
+                 pipes=[dict(connected_point_raw="to 3394",material="PVC",diameter_in=12,dip=0)]),
+            dict(point_id="3394",easting=200,northing=120,code="MH",status="YES",
+                 pipes=[dict(connected_point_raw="3389",material="RCP",diameter_in=18,dip=4.75),
+                        dict(azimuth_deg=0)]),
+            dict(point_id="3390",easting=200,northing=160,code="MH",status="YES",pipes=[]),
+        ],
+        "edges":[
+            dict(from_point="3389",to_point="3394",from_pipe_index=1,status="STRONG",distance=100),
+            dict(from_point="3394",to_point="3389",from_pipe_index=1,status="STRONG",distance=100),
+            dict(from_point="3394",to_point="3390",from_pipe_index=2,status="SUGGESTED",distance=60),
+        ],
+    }
     data = {
+        "/api/network":network_data, "/api/map/state":{"layers":[], "bookmarks":[]},
         "/api/correction-learning": learning,
         "/api/chatgpt/status": {"csrf": "synthetic", "profiles": []},
         "/api/ai/status": {"automatic_plan":{"effective_provider":"hybrid"},"no_cloud_fallback":True,
@@ -260,6 +277,37 @@ def check(browser):
         expect(f("#continueReview")).to_contain_text("3390")
         f("#continueReview").click()
         expect(f("#editPointId")).to_have_value("3390")
+        f("#modalClose").click()
+        page.set_viewport_size({"width":1440,"height":900})
+        page.locator('.module-tab[data-module="Home"]').click()
+        page.locator('[data-task="map"]').click()
+        expect(f("#pipeToggle")).to_contain_text("2 flagged")
+        before = list(writes)
+        f("#pipeToggle").click()
+        expect(f("#pipeItems .pair-card")).to_have_count(2)
+        expect(f("#mapOverlay .pipe-mark")).to_have_count(2)
+        f("#pipeScope").select_option("conflict")
+        expect(f("#mapOverlay .pipe-mark")).to_have_count(1)
+        f("#pipeItems [data-locate]").click()
+        f("#mapOverlay .pipe-mark path").last.click()
+        expect(f("#pairDetail")).to_contain_text("Different diameters")
+        expect(f(".pipe-end").first).to_contain_text("Point 3389")
+        expect(f(".pipe-end").last).to_contain_text("Point 3394")
+        f("#pairPages").click()
+        expect(f("#pairEvidence img")).to_have_count(2)
+        f("#modalClose").click()
+        f("#pipeScope").select_option("all")
+        f("#pipeFind").fill("3390")
+        expect(f("#pipeItems .pair-card")).to_have_count(1)
+        f("#pipeItems [data-compare]").click()
+        expect(f("#pairDetail")).to_contain_text("Inferred")
+        f("#pairPages").click()
+        expect(f("#pairEvidence")).to_contain_text("No linked page")
+        f("#modalClose").click()
+        f("#pipeDone").click()
+        expect(f("#mapOverlay .pipe-mark")).to_have_count(0)
+        expect(f("#networkEdges .edge-item")).to_have_count(3)
+        assert before == writes
         assert not errors, errors
         print("PASS guided home, tour, modes, filters, save conflict, next, shortcuts, export and project scope")
     except Exception:
