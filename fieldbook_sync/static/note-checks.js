@@ -126,12 +126,16 @@
   function scan(rows) {
     if (rows === previous && snapshot.index.rules === root.reviewLearning?.forRows(rows)) return snapshot;
     const index = build(rows), flagged = new Set();
-    for (const row of rows) if (inspect(row,index).length) flagged.add(row);
+    for (const row of rows) {
+      const unique=!!index.points.get(key(row.point_id));
+      if (inspect(row,index).length || row.evidence_records?.some(ev =>
+        root.smartReview?.inspect(row,row,ev,unique).length)) flagged.add(row);
+    }
     snapshot = {index,flagged};
     previous = rows;
     return snapshot;
   }
-  function mount(row,rows) {
+  function mount(row,rows,ev,locate) {
     if (state?.job?.running || state?.import_job?.running) return;
     const {index} = scan(rows);
     const form = $('.review-form'), host = document.createElement('section');
@@ -139,6 +143,11 @@
     host.setAttribute('aria-label','Field-note checks');
     $('.review-summary',form).after(host);
     let undo = null;
+    const originalCard = $('.pipe-card',$('#pipeEditors'));
+    const labelFor = {'.p-dip':'Depth','.p-dia':'Diameter','.p-az':'Azimuth','.p-to':'Destination',
+      '.p-mat':'Material','.p-leader':'Leader','#editDipStatus':'Dip status','#editPointId':'Point ID'};
+    const region = root.smartReview?.linked(row,ev);
+    let verifiedView = false;
     const draft = () => ({point_id:$('#editPointId').value.trim(),dip_status:$('#editDipStatus').value,pipes:collectPipes()});
     const stale = () => !host.isConnected || index.rules !== root.reviewLearning?.forRows(rows) || results !== rows || state?.job?.running || state?.import_job?.running ||
       (state?.project_revision != null && resultsRevision !== state.project_revision);
@@ -157,16 +166,35 @@
     function paint() {
       const cards = $$('.pipe-card',$('#pipeEditors'));
       cards.forEach((c,i) => $('.row strong',c).textContent = 'Pipe ' + (i+1));
+      for (const el of $$('.smart-flag',form)) {
+        el.classList.remove('smart-flag');
+        el.removeAttribute('aria-description');
+      }
       const current = draft();
       host.replaceChildren();
       if (stale() || current.point_id !== row.point_id) {
         host.textContent = 'Reopen the current point after saving or refreshing to run checks on its latest connections.';
         return;
       }
+      const samePipe=cards.length===1 && cards[0]===originalCard;
       const list = inspect(current,index,row);
+      const unique=!!index.points.get(key(row.point_id));
+      if (samePipe || !cards.length) list.unshift(...(root.smartReview?.inspect(current,row,ev,unique)||[]));
       const heading = document.createElement('strong');
-      heading.textContent = list.length ? 'Field-note checks · ' + list.length + ' to review' : 'No conflicts found by local checks';
+      heading.textContent = list.length ? 'Smart Review · ' + list.length + ' to review' : 'No conflicts found by local checks';
       host.append(heading);
+      if (list.length && locate) {
+        const target=samePipe && unique ? region : null;
+        button(host,target?'Show handwriting':'Show original page',()=>{
+          if (!stale()) { locate(target); verifiedView=!!target; paint(); }
+        });
+        if (target) {
+          const reading=document.createElement('p');
+          reading.className='smart-reading';
+          reading.textContent='Page '+ev.page_number+' · OCR “'+target.text+'”';
+          host.append(reading);
+        }
+      }
       host.classList.toggle('has-findings',!!list.length);
       if (undo && undo.after === JSON.stringify(current)) {
         const restore = undo;
@@ -190,20 +218,54 @@
         const container = issue.i < 0 ? form : cards[issue.i];
         const item = document.createElement('div'), desc = document.createElement('p');
         desc.textContent = (issue.i < 0 ? '' : 'Pipe ' + (issue.i+1) + ' · ') + issue.reason + ' ' + issue.action;
+        const field = $(issue.field,container);
+        if (field) {
+          field.classList.add('smart-flag');
+          field.setAttribute('aria-description',issue.reason);
+        }
         item.append(desc);
+        if (issue.comparison) {
+          const pair=document.createElement('div');
+          pair.className='smart-pair';
+          const [before,after]=issue.comparison;
+          for (const text of ['Current · '+before,issue.source+' · '+after]) {
+            const part=document.createElement('strong');
+            part.textContent=text;
+            pair.append(part);
+          }
+          item.append(pair);
+        } else if (issue.change && labelFor[issue.field] && field?.value) {
+          const before=document.createElement('small');
+          before.textContent=labelFor[issue.field]+' now · '+field.value;
+          item.append(before,document.createElement('br'));
+        }
         button(item,'Go to field',() => {
-          const field = $(issue.field,container);
+          if (!field || stale()) return;
+          if (samePipe && unique && region && locate) locate(region);
           field.scrollIntoView({block:'center'});
           field.focus({preventScroll:true});
         });
         // A number input can normalize 003394 or 3.394e3 to 3394.
         // Never turn that normalization into an ID suggestion.
-        const plain = issue.field !== '.p-az' || /^\d+$/.test($('.p-az',container).value) &&
+        const plain = issue.comparison || issue.field !== '.p-az' || /^\d+$/.test($('.p-az',container).value) &&
           $('.p-az',container).value === String(current.pipes[issue.i].azimuth_deg);
-        if (issue.change && plain) {
+        if (issue.change && issue.comparison && locate && !verifiedView) {
+          const hint = document.createElement('small');
+          hint.textContent='Choose Show handwriting to compare before trying this value.';
+          item.append(hint);
+        }
+        if (issue.change && plain && (!issue.comparison || (locate && verifiedView))) {
           const {values,label} = issue.change;
           button(item,label,() => {
             if (stale() || fingerprint !== JSON.stringify(draft()) || !container.isConnected) return paint();
+            if (issue.comparison) {
+              const img=$('#reviewImage');
+              if (!img?.complete || !img.naturalWidth || !img.closest('.original-mode')?.querySelector('.smart-ink')) {
+                locate(issue.region);
+                toast('The original page must be visible. Check the image and try again.','info');
+                return;
+              }
+            }
             const changes = Object.entries(values).map(([selector,value]) => [$(selector,container),value]);
             const fields = changes.map(([el]) => [el,el.value]);
             write(changes);

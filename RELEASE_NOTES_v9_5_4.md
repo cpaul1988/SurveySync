@@ -21,13 +21,21 @@ The preview runs locally on entry to Home or Project Health. **Refresh** checks 
 - In **Review structures**, try “Find point 3394”, “Show me manholes missing dips” or “Missing reciprocal connections”. This local search recognizes common phrases. The reciprocal check looks for a reverse destination ID. Verify the actual pipe and direction on the drawing.
 - OCR comparisons keep four-digit numbers separate from degrees. Check ambiguous AZ labels on the page. Numeric ID lookup now avoids repeated full-list scans.
 
+## Smart FieldBook Review
+
+In **Review structures**, open a point to see flagged fields beside the handwritten page. **Show handwriting** centers the original on the linked OCR line when there is one supported pipe and a verified ink path. Compare **Current** with **Page OCR**. **Try … in draft** changes only the open form. Use **Undo suggestion** to restore the previous value. Saving and accepting are separate decisions.
+
+- The local comparison covers explicitly labeled depths, inch diameters and written angles. It does not fill in missing measurements or treat point numbers as degrees.
+- With conflicting readings or uncertain links, check the note manually. The complete spatial evidence loads when you open a point, so the editor can reveal differences beyond those counted in the list.
+- Previously edited or reviewed points do not receive automatic measurement proposals. Other QA warnings can still appear.
+
 ## Field-note checks
 
 Choose **Review structures → Field-note checks** to see structures with possible errors, including previously accepted records. **Review next** starts with an unaccepted record. Open an accepted record directly with **Review**. The count covers the full project and also appears in **Check before export**.
 
 - Use **Go to field** to compare a flagged value with the original page. Look for missing depths, status conflicts, invalid directions and unclear destinations.
 - When the written destinations identify one pipe in each direction, compare material and diameter. A transition or a missing return note can be legitimate. Check both pages before changing anything.
-- A matching point number in the angle box may be moved to an empty destination. A single misread character such as 33B9 may suggest 3389 if that point explicitly refers back. The app never fills in a measured depth or substitutes a calculated azimuth.
+- A matching point number in the angle box may be moved to an empty destination. A single misread character such as 33B9 may suggest 3389 if that point explicitly refers back. The app never invents a missing depth or substitutes a calculated azimuth.
 - Suggestions change only the open draft. Use **Undo suggestion** before further pipe edits, or close without saving to discard changes. **Save** records your edit. **Accept** verifies the record. These checks are local and advisory.
 
 ## Learn from verified corrections

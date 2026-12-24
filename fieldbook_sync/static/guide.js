@@ -453,6 +453,31 @@ window.fieldGuide = (() => {
     if (image.complete && image.naturalWidth) ready();
     else image.addEventListener('load',ready,{once:true});
     image.onerror = () => { $('output',tools).textContent = 'Page unavailable. Check the source file.'; };
+    return region => {
+      const original=$('.img-mode[data-mode="original"]');
+      function locate() {
+        if (!image.isConnected || !stage.classList.contains('original-mode')) return;
+        stage.querySelector('.smart-ink')?.remove();
+        if (!region) ready();
+        else {
+          const [x,y,right,bottom]=region.bbox;
+          const marker=document.createElement('span');
+          marker.className='smart-ink';
+          marker.setAttribute('aria-hidden','true');
+          Object.assign(marker.style,{left:x/10+'%',top:y/10+'%',width:(right-x)/10+'%',height:(bottom-y)/10+'%'});
+          stage.append(marker);
+          level=Math.min(6,Math.max(1,Math.min(720/(right-x), 720*frame.clientHeight/Math.max(1,stage.clientHeight/level)/(bottom-y))));
+          stage.style.width=level*100+'%';
+          frame.scrollLeft=(x+right)/2000*stage.clientWidth-frame.clientWidth/2;
+          frame.scrollTop=(y+bottom)/2000*stage.clientHeight-frame.clientHeight/2;
+          $('output',tools).textContent='Linked handwriting · '+Math.round(level*100)+'%';
+        }
+        frame.scrollIntoView({block:'nearest'});
+      }
+      if (!stage.classList.contains('original-mode')) original.click();
+      if (image.complete && image.naturalWidth) locate();
+      else image.addEventListener('load',locate,{once:true});
+    };
   }
   function review(r,ev,preserve) {
     if (!preserve) saved();
@@ -491,8 +516,8 @@ window.fieldGuide = (() => {
       if (id && id !== r.point_id && canLeave()) openResultReview(id);
     };
     show('');
-    zoomTools(ev);
-    globalThis.noteChecks.mount(r,results);
+    const locate = zoomTools(ev);
+    globalThis.noteChecks.mount(r,results,ev,locate);
     $('#prevResultBtn').setAttribute('aria-label','Previous point');
     $('#nextResultBtn').setAttribute('aria-label','Next point');
     $('#acceptNext').disabled = !!state?.job?.running;

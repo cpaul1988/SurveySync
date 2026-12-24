@@ -40,7 +40,16 @@ def check(browser):
     rows[-1]["pipes"][0]["connected_point_raw"] = "to 3389"
     for example in (rows[0], rows[-1]):
         example["pipes"][0]["material"] = "PYC"
-    rows[0]["evidence_records"][0].update(matched_point_id="3389", pipes=[{"material":"PYC"}])
+    rows[0]["pipes"][0]["dip"] = 3.68
+    rows[0]["evidence_records"][0].update(
+        matched_point_id="3389", relationship_status="supported", spatial_evidence_key="test-graph",
+        pipes=[dict(material="PYC", dip=3.68, source_page_id="test", association_status="supported",
+                    association_text_ids=["t"])])
+    graph = dict(status="complete", truncated=False, source={"page_id":"test"},
+                 paths=[dict(id="a", evidence="original_pixels", original_resolution_verified=True)],
+                 associations=[dict(text_id="t", point_id="3389", status="supported", path_ids=["a"])],
+                 text_regions=[dict(id="t", text="DIP 3.65", source="ocr", source_view="original",
+                                    bbox=[260, 280, 490, 430])])
     learning = {"enabled":False, "scope":"local-demo", "stored":False, "rules":[]}
     rule = dict(code="MH", field="material", original="PYC", replacement="PVC", profile="", template="",
                 count=2, examples=["3300","3301"], status="ready")
@@ -63,6 +72,7 @@ def check(browser):
     data = {
         "/api/network":network_data, "/api/map/state":{"layers":[], "bookmarks":[]},
         "/api/correction-learning": learning,
+        "/api/fieldbook-spatial/test-graph": graph,
         "/api/chatgpt/status": {"csrf": "synthetic", "profiles": []},
         "/api/ai/status": {"automatic_plan":{"effective_provider":"hybrid"},"no_cloud_fallback":True,
                            "ollama":{"models":["qwen3-vl:2b-instruct"],"ready":True}},
@@ -96,7 +106,7 @@ def check(browser):
             return req.fulfill(content_type="image/svg+xml", body=(
                 '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1050">'
                 '<rect width="100%" height="100%" fill="#fffdf1"/>'
-                '<text x="220" y="350" font-size="26">Sample note</text></svg>'))
+                '<text x="220" y="350" font-size="26">DIP 3.65</text></svg>'))
         if path.startswith("/api/"):
             if path == "/api/chatgpt/pipe-azimuth":
                 # Local coordinate preview receives only the two IDs.
@@ -199,6 +209,16 @@ def check(browser):
         f("#reviewFirst").click()
         expect(f(".note-checks")).to_contain_text("outside the azimuth range")
         expect(f(".note-checks")).to_contain_text("3300, 3301")
+        expect(f(".smart-pair")).to_contain_text("Current · 3.68")
+        expect(f(".smart-pair")).to_contain_text("Page OCR · 3.65")
+        expect(f(".p-dip.smart-flag")).to_have_count(1)
+        frame.get_by_role("button", name="Show handwriting", exact=True).click()
+        expect(f(".smart-ink")).to_be_visible()
+        frame.get_by_role("button", name="Try 3.65 in draft", exact=True).click()
+        expect(f(".p-dip")).to_have_value("3.65")
+        assert rows[0]["pipes"][0]["dip"] == 3.68
+        frame.get_by_role("button", name="Undo suggestion").click()
+        expect(f(".p-dip")).to_have_value("3.68")
         frame.get_by_role("button",name="Use PVC",exact=True).click()
         expect(f(".p-mat")).to_have_value("PVC")
         assert rows[0]["pipes"][0]["material"] == "PYC"
