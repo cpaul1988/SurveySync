@@ -1,5 +1,11 @@
 # SurveySync 9.5.4-beta.4 — Guided field-book review
 
+## Beta 4 test installer notice
+
+This unsigned test build uses Pillow 13.0.0, which has a known crash risk under specific image math operations ([CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)). Use copies of trusted field books and avoid unfamiliar TIFF files. Keep Defender enabled and stop if it flags the download or setup.
+
+Only the two Windows installer jobs on PR 30 allow this finding through December 25, 2026, Central time. The exception expires for new builds. It does not patch an installed copy. Normal release audits stay active. Do not promote these test artifacts.
+
 ## Check project health
 
 Open a project on **Home** to see the highest-priority finding. Choose **See all checks** to inspect the checklist, jump to pending records, or review controls and delivery requirements. The progress bar counts only required delivery checks. Pending field reviews and suggested connections are shown separately. A clear preview still requires your final verification.
