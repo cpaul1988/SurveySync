@@ -251,6 +251,8 @@ def check(browser):
         expect(f("#remainingCount")).to_contain_text("1 shown")
         f("#reviewFirst").click()
         expect(f(".evidence-pane")).to_contain_text("No field-book image")
+        expect(f("#editPointId")).to_have_value("3390")
+        expect(f("#continueReview")).to_contain_text("3390")
         f("#modalClose").click()
         page.locator('.module-tab[data-module="Home"]').click()
         expect(page.locator("#jobResume")).to_contain_text("Review structures")

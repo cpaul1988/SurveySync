@@ -92,7 +92,9 @@ window.fieldGuide = (() => {
     $('#analyzeHeroBtn').disabled = $('#analyzeBtn').disabled = !ready;
     $('#importSurveyBtn').disabled = $('#importFieldbookBtn').disabled = !!busy;
     $('#profileSelect').disabled = !!busy;
-    const id = positionKey() && prefs.read(positionKey());
+    updateResume(positionKey() && prefs.read(positionKey()),next);
+  }
+  function updateResume(id,next) {
     const resume = $('#continueReview');
     resume.hidden = !id || next < 4;
     if (!resume.hidden) {
@@ -454,7 +456,12 @@ window.fieldGuide = (() => {
   }
   function review(r,ev,preserve) {
     if (!preserve) saved();
-    if (positionKey()) prefs.write(positionKey(),r.point_id);
+    if (positionKey()) {
+      // The dashboard stays mounted across module switches. Update both the
+      // button and its click target even if the user just inspected a record.
+      prefs.write(positionKey(),r.point_id);
+      updateResume(r.point_id,Number($('#guideSteps').dataset.step));
+    }
     const layout = $('.review-layout');
     const rail = document.createElement('aside');
     rail.className = 'point-rail';
