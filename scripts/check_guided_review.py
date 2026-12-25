@@ -37,6 +37,8 @@ def check(browser):
     ]
     rows[0]["pipes"][0]["connected_point_id"] = "3394"
     rows[0]["pipes"][0]["azimuth_deg"] = 3394
+    rows[0].update(easting=100, northing=100)
+    rows[-1].update(easting=200, northing=120)
     rows[-1]["pipes"][0]["connected_point_raw"] = "to 3389"
     for example in (rows[0], rows[-1]):
         example["pipes"][0]["material"] = "PYC"
@@ -215,6 +217,22 @@ def check(browser):
         frame.get_by_role("button", name="Show handwriting", exact=True).click()
         expect(f(".smart-ink")).to_be_visible()
         frame.get_by_role("button", name="Try 3.65 in draft", exact=True).click()
+        expect(f(".p-dip")).to_have_value("3.65")
+        assert rows[0]["pipes"][0]["dip"] == 3.68
+        frame.get_by_role("button", name="Pipe map", exact=True).click()
+        expect(f(".rw-map svg line")).to_have_count(1)
+        expect(f(".evidence-pane")).to_be_hidden()
+        frame.get_by_role("button", name="Show handwriting", exact=True).click()
+        expect(f(".review-layout")).to_have_attribute("data-workspace", "book")
+        expect(f(".smart-ink")).to_be_visible()
+        frame.get_by_role("button", name="Review table", exact=True).click()
+        expect(f(".rw-table tbody tr")).to_have_count(2)
+        expect(f(".rw-table")).to_contain_text("3.65")
+        expect(f(".rw-edit")).to_contain_text("Unsaved changes")
+        frame.get_by_role("button", name="Pipe map", exact=True).click()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        f(".rw-links button[data-destination]").first.click()
+        expect(f("#editPointId")).to_have_value("3389")
         expect(f(".p-dip")).to_have_value("3.65")
         assert rows[0]["pipes"][0]["dip"] == 3.68
         frame.get_by_role("button", name="Undo suggestion").click()
