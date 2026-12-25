@@ -237,6 +237,45 @@ def check(browser):
         assert rows[0]["pipes"][0]["dip"] == 3.68
         frame.get_by_role("button", name="Field book", exact=True).click()
         expect(f(".evidence-pane")).to_be_visible()
+        evidence_dir = ROOT / "ui-evidence"
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        prev_vp = page.viewport_size
+        prev_page_theme = page.evaluate("document.documentElement.getAttribute('data-theme')")
+        prev_frame_theme = f("html").evaluate("el => el.getAttribute('data-theme')")
+
+        def capture_workspace(name, theme=None, viewport=None):
+            if viewport is not None:
+                page.set_viewport_size(viewport)
+            if theme is not None:
+                page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
+                f("html").evaluate("(el, t) => el.setAttribute('data-theme', t)", theme)
+            page.wait_for_timeout(150)
+            page.screenshot(path=str(evidence_dir / name), full_page=False)
+
+        try:
+            capture_workspace("workspace-fieldbook-1440x900-light.png", theme="light", viewport={"width": 1440, "height": 900})
+            capture_workspace("workspace-fieldbook-1440x900-dark.png", theme="dark")
+            frame.get_by_role("button", name="Pipe map", exact=True).click()
+            capture_workspace("workspace-pipemap-1440x900-light.png", theme="light")
+            capture_workspace("workspace-pipemap-1440x900-dark.png", theme="dark")
+            frame.get_by_role("button", name="Review table", exact=True).click()
+            capture_workspace("workspace-reviewtable-1440x900-light.png", theme="light")
+            capture_workspace("workspace-reviewtable-1440x900-dark.png", theme="dark")
+            frame.get_by_role("button", name="Field book", exact=True).click()
+            capture_workspace("workspace-combined-1366x768-light.png", theme="light", viewport={"width": 1366, "height": 768})
+            capture_workspace("workspace-combined-1280x720-light.png", theme="light", viewport={"width": 1280, "height": 720})
+            capture_workspace("workspace-combined-1280x720-dark.png", theme="dark")
+        finally:
+            if prev_page_theme is not None:
+                page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", prev_page_theme)
+            else:
+                page.evaluate("document.documentElement.removeAttribute('data-theme')")
+            if prev_frame_theme is not None:
+                f("html").evaluate("(el, t) => el.setAttribute('data-theme', t)", prev_frame_theme)
+            else:
+                f("html").evaluate("el => el.removeAttribute('data-theme')")
+            if prev_vp:
+                page.set_viewport_size(prev_vp)
         frame.get_by_role("button", name="Undo suggestion").click()
         expect(f(".p-dip")).to_have_value("3.68")
         frame.get_by_role("button",name="Use PVC",exact=True).click()
