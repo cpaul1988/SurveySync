@@ -235,6 +235,7 @@
 }
 
 .rw-map-head {
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -254,9 +255,9 @@
 }
 
 .rw-canvas {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   width: 100%;
-  min-height: 160px;
+  min-height: 0;
   max-height: 440px;
   background: #0a2032;
   border: 1px solid var(--line2);
@@ -325,6 +326,7 @@
 }
 
 .rw-note {
+  flex: 0 0 auto;
   margin: 0;
   font-size: 12px;
   color: var(--muted);
@@ -514,24 +516,38 @@
     max-height: calc(100dvh - 12px);
   }
   #modal.review-modal .review-layout[data-workspace] {
-    gap: 8px;
+    gap: 6px;
   }
   #modal.review-modal .review-layout[data-workspace] > .rw-bar {
-    padding: 6px 10px;
+    padding: 5px 10px;
+    gap: 4px 10px;
   }
   #modal.review-modal .review-layout[data-workspace] .image-frame {
     height: clamp(180px, 38vh, 420px);
   }
-  .rw-canvas {
-    min-height: 150px;
-    max-height: 300px;
+  #modal.review-modal .review-layout[data-workspace] .rw-canvas {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: 260px;
   }
   #modal.review-modal .review-layout[data-workspace="table"] {
     grid-template-rows: auto minmax(0, 1fr) minmax(0, 42%);
   }
-  .rw-map,
+  .rw-map {
+    padding: 6px 8px;
+    gap: 6px;
+  }
   .rw-table {
     padding: 8px;
+  }
+  .rw-map-head h3 {
+    font-size: 13px;
+  }
+  .rw-links button {
+    padding: 4px 8px;
+  }
+  .rw-note {
+    font-size: 11px;
   }
   .rw-edit progress {
     width: 72px;
