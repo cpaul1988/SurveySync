@@ -119,3 +119,98 @@ test('cells renders zero, blank, out-of-range azimuth warning, review_state attr
   assert.ok(!html.includes('<img src=x>'), 'HTML tags must be escaped');
   assert.ok(html.includes('&quot; onclick=&quot;x'), 'double quotes in attributes must be escaped');
 });
+test('mount cleans up listeners, avoids duplicate callbacks or stale drafts, and clears pending timers', () => {
+  const listeners = new Map();
+  let nextTimerId = 1;
+  const activeTimers = new Map();
+  const clearedTimers = [];
+  let dirty = false;
+  let activePipes = [{ dip: 3.5, diameter_in: 12, material: 'PVC', connected_point_raw: '', azimuth_deg: '' }];
+  const statusEl = { textContent: '', className: '' };
+  let statusWrites = 0;
+  const watchedStatus = {
+    get textContent() { return statusEl.textContent; },
+    set textContent(v) { statusWrites += 1; statusEl.textContent = v; },
+    className: '',
+  };
+
+  function makeEl(tag = 'div') {
+    return {
+      tagName: tag.toUpperCase(),
+      className: '',
+      innerHTML: '',
+      textContent: '',
+      hidden: false,
+      value: '',
+      children: [],
+      attributes: new Map(),
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      getAttribute(k) { return this.attributes.get(k) ?? null; },
+      remove() {}, before() {}, after() {}, append() {}, prepend() {},
+      scrollIntoView() {}, focus() {}, closest() { return null; },
+      addEventListener() {}, removeEventListener() {},
+      querySelector(sel) {
+        if (sel === '[data-status]') return watchedStatus;
+        if (sel === '#editPointId') return { value: '03389' };
+        return null;
+      },
+      querySelectorAll() { return []; },
+    };
+  }
+
+  const layout = {
+    attributes: new Map(),
+    setAttribute(k, v) { this.attributes.set(k, String(v)); },
+    getAttribute(k) { return this.attributes.get(k) ?? null; },
+    prepend() {}, append() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+  };
+
+  const doc = { createElement: tag => makeEl(tag) };
+  const ctx = {
+    document: doc,
+    console,
+    fieldGuide: { isDirty: () => dirty, review() {} },
+    collectPipes: () => activePipes,
+    setTimeout(fn) { const tid = nextTimerId++; activeTimers.set(tid, fn); return tid; },
+    clearTimeout(tid) { clearedTimers.push(tid); activeTimers.delete(tid); },
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(workspacePath, 'utf8'), ctx, { filename: 'review-workspace.js' });
+  const rw = ctx.reviewWorkspace;
+
+  const rowsA = [{ point_id: '03389', review_state: 'UNREVIEWED', pipes: activePipes }];
+  const rowsB = [{ point_id: '3394', review_state: 'ACCEPTED', pipes: [{ dip: 4.1 }] }];
+
+  rw.mount(layout, rowsA[0], rowsA, rowsA, () => true);
+  assert.equal(listeners.get('input').size, 1);
+  assert.equal(listeners.get('click').size, 1);
+
+  const clickHandler = [...listeners.get('click')][0];
+  clickHandler({ target: { closest: () => ({}) } });
+  assert.equal(activeTimers.size, 1, 'pipe click should schedule a timer');
+
+  dirty = true;
+  activePipes = [{ dip: 4.1, diameter_in: 12, material: 'PVC', connected_point_raw: '', azimuth_deg: '' }];
+  rw.mount(layout, rowsB[0], rowsB, rowsB, () => true);
+  assert.equal(clearedTimers.length, 1, 'remount must clear pending timer');
+  assert.equal(activeTimers.size, 0, 'no stale timer should remain after remount');
+  assert.equal(listeners.get('input').size, 1, 'input listeners must not accumulate');
+  assert.equal(listeners.get('click').size, 1, 'click listeners must not accumulate');
+
+  rw.mount(layout, rowsB[0], rowsB, rowsB, () => true);
+  assert.equal(listeners.get('input').size, 1);
+  assert.equal(listeners.get('click').size, 1);
+
+  statusWrites = 0;
+  for (const fn of listeners.get('input')) fn({});
+  assert.equal(statusWrites, 1, 'input event should fire exactly once');
+  assert.equal(statusEl.textContent, 'Unsaved changes');
+});
