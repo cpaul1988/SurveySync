@@ -235,6 +235,8 @@ def check(browser):
         expect(f("#editPointId")).to_have_value("3389")
         expect(f(".p-dip")).to_have_value("3.65")
         assert rows[0]["pipes"][0]["dip"] == 3.68
+        frame.get_by_role("button", name="Field book", exact=True).click()
+        expect(f(".evidence-pane")).to_be_visible()
         frame.get_by_role("button", name="Undo suggestion").click()
         expect(f(".p-dip")).to_have_value("3.68")
         frame.get_by_role("button",name="Use PVC",exact=True).click()
