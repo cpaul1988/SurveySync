@@ -296,6 +296,7 @@
 
   function mount(layout, current, rows, all, canLeave) {
     if (!layout || typeof document === 'undefined') return null;
+    if (typeof layout.__rwCleanup === 'function') layout.__rwCleanup();
     layout.querySelector(':scope > .rw-bar')?.remove();
     layout.querySelector(':scope > .rw-map')?.remove();
     layout.querySelector(':scope > .rw-table')?.remove();
@@ -391,10 +392,20 @@
       if (layout.getAttribute('data-workspace') === 'map') refreshMap();
       if (layout.getAttribute('data-workspace') === 'table') table.syncActive();
     };
+   let pendingTimer = null;
+    const onPipeClick = ev => {
+      if (!ev.target?.closest?.('#addPipeBtn,.remove-pipe,.pipe-remove')) return;
+      if (pendingTimer != null) clearTimeout(pendingTimer);
+      pendingTimer = setTimeout(() => { pendingTimer = null; onChange(); }, 0);
+    };
     layout.addEventListener('input', onChange);
-    layout.addEventListener('click', ev => {
-      if (ev.target?.closest?.('#addPipeBtn,.remove-pipe,.pipe-remove')) setTimeout(onChange, 0);
-    });
+    layout.addEventListener('click', onPipeClick);
+    layout.__rwCleanup = () => {
+      if (pendingTimer != null) { clearTimeout(pendingTimer); pendingTimer = null; }
+      layout.removeEventListener('input', onChange);
+      layout.removeEventListener('click', onPipeClick);
+      delete layout.__rwCleanup;
+    };
 
     const initial = preferred();
     setView(initial);
