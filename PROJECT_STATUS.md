@@ -2,52 +2,37 @@
 
 Last updated: 2026-12-24 (CST)
 
-**Status: SurveySync 10 feature set is frozen.** All feasible development, stabilization, and unit-test work is complete. Release promotion is awaiting upstream **Pillow `13.1.0`** security clearance (scheduled **January 2, 2027**) and physical Windows 11 validation by CP and Ron.
+**Status: SurveySync 10 feature set is frozen and final verification pass is complete.** Stopping point: awaiting upstream **Pillow `13.1.0`** (scheduled **January 2, 2027**), CP & Ron's physical **Windows 11 / GTX 1650 Max-Q** verification pass, and explicit user merge approval.
 
-## Repository & Pull Request Summary
-- **`main` (`23f24c6`):** Baseline; failing `SurveySync Quality #296` on `CVE-2026-137940`.
-- **PR #29 (`feature/fieldbook-chatgpt-sign-in` -> `main`):** **Merged** (`9.5.4-beta.3`, 6/6 checks passed on `4ad0c17`).
-- **PR #30 (`fix/fieldbook-preview-progress` -> `main`):** **Draft** (`9.5.4-beta.4`, commit `5005c95`, 50 files changed).
-- **PR #31 (`docs/project-status-record` -> `main`):** **Draft** — this shared development record.
-- **PR #32 (`feature/surveysync-10-workspace` -> `fix/fieldbook-preview-progress`):** **Draft** — SurveySync 10 combined 3-view review workspace (latest commit `62ff545`: 6th remount-cleanup test; runtime fix `e5d0cec`).
-- **PR #33 (`chore/ci-go-cache-hygiene` -> `main`):** **Draft** — adds `cache: false` to `actions/setup-go@v5` in `ui-validation.yml` (`54b7c8d`) and `repair-acceptance.yml` (`31b4c26`) to silence `go.sum` cache warnings. *(Node.js 20 -> 24 major Action upgrades deferred until after Pillow `13.1.0` clears CI.)*
+## Outstanding Pull Requests & Check Statuses
+| PR | Branch -> Base | Status | Latest Commit | Checks Snapshot |
+| --- | --- | --- | --- | --- |
+| **#29** | `feature/fieldbook-chatgpt-sign-in` -> `main` | **Merged** | `4ad0c17` | 6/6 passed (`9.5.4-beta.3`) |
+| **#30** | `fix/fieldbook-preview-progress` -> `main` | **Draft** | `5005c95` | **4 passed, 2 failed** (`native-provenance-and-scan`, `installed-windows`, `actual-external-gis`, `browser-ui-and-installer` passed via PR #30 beta exception; `quality` & `connected-desktop` failed on `CVE-2026-137940`) |
+| **#31** | `docs/project-status-record` -> `main` | **Draft** | *this commit* | `1 passed, 1 failed, 3 in progress` as of snapshot (`actual-external-gis` passed; `connected-desktop` failed) |
+| **#32** | `feature/surveysync-10-workspace` -> `fix/fieldbook-preview-progress` | **Draft** | `62ff545` | **2 passed, 4 failed** (`native-provenance-and-scan`, `actual-external-gis` passed; `quality`, `connected-desktop`, `installed-windows`, `browser-ui-and-installer` failed strictly on `CVE-2026-137940`; `e5d0cec` passed 1,125–1,126 pytest tests with 0 failures) |
+| **#33** | `chore/ci-go-cache-hygiene` -> `main` | **Draft** | `31b4c26` | `1 passed, 3 failed, 1 in progress` as of snapshot (`cache: false` on `actions/setup-go@v5`) |
 
-## Verified CI Results on PR #32 Commit `e5d0cec`
-All 4 failing runs **passed pytest and coverage** with zero test failures and were blocked solely by `scripts/audit_locks.py` flagging **`pillow 13.0.0` / `CVE-2026-137940`** (fix versions blank):
-| Workflow | Run ID | Status | Duration | Test Counts | Failing Gate |
-| --- | --- | --- | --- | --- | --- |
-| **Quality** (`#317`) | `51703905301` | **Failure** | `4m 17s` | `1125 passed, 2 skipped` (`69.56%` cov) | `scripts/audit_locks.py` (`CVE-2026-137940`) |
-| **UI Validation** (`#133`) | `51703905300` | **Failure** | `6m 35s` | `1126 passed, 1 skipped` (`69.56%` cov) | `scripts/audit_locks.py` (`CVE-2026-137940`) |
-| **Repair Acceptance** (`#120`) | `51703905326` | **Failure** | `6m 51s` | `1126 passed, 1 skipped` | `scripts/audit_locks.py` (`CVE-2026-137940`) |
-| **Remaining Audit Acceptance** (`#107`) | `51703905325` | **Failure** | `5m 10s` | `connected-desktop`: `1126 passed, 1 skipped`; `actual-external-gis`: **Success** (`1m 30s`) | `scripts/audit_locks.py` (`CVE-2026-137940`) |
-| **Native Security** (`#26`) | `51703905414` | **Success** | `1m 37s` | — (`native-security-evidence`, `3.58 KB`) | None |
+## Cloud AI / Offline Guardrail Audit (`fieldbook_sync/cloud_review.py`)
+- **Gemini / Google AI:** **0 references** in `fieldbook_sync/cloud_review.py`.
+- **Disabled by default:** Optional single-page OpenAI/ChatGPT review uses `approved: StrictBool = False`; `ReviewService.run()` raises `ConnectionError` unless `approved is True`.
+- **Explicit two-step consent:** `POST /api/chatgpt/preview-image` never issues a token; `POST /api/chatgpt/preview` runs local PaddleOCR first and issues a single-use 300s `approval_token` bound to project, page ID, client, model, local OCR text, and image SHA-256.
+- **Data minimization & local-only:** Strips EXIF/ICC (`pixels.info.clear()`), caps PNG at 12 MB / 2400×2400, keeps survey coordinates out of AI payloads/caches, sends `"store": False`, restricts routes to localhost + CSRF header (`x-surveysync-ai`), and falls back to local OCR on error with no retry or paid fallback.
 
-## Local Test Verification
-- **`node --test tests/fieldbook_workspace.test.cjs`:** **6/6 passed** (Node `v18.20.4`), including the new remount cleanup test (`62ff545`) confirming listeners do not accumulate, duplicate callbacks do not fire, stale drafts are not retained, and pending `setTimeout` timers are cleared.
+## Synthetic Verification, Benchmarks & Screenshot Limitation
+- **`node --test tests/fieldbook_workspace.test.cjs`:** **6/6 passed** (Node `v18.20.4`), including remount cleanup test (`62ff545`).
 - **Synthetic sanitary/storm workflow:** **PASS** (`03389` vs `3389`, missing dip `—`, zero dip `0`, azimuth `3394` flagged `Check 3394`, duplicate/unlocated/missing destinations flagged).
 - **10k/20k JS benchmarks** *(Node sandbox only — not Windows 11 WebView2 / GTX 1650 Max-Q)*: `10k` (`24.19 ms` index, `0.93 ms` 40-row render, `27.35 MB` RSS); `20k` (`40.30 ms` index, `1.39 ms` 40-row render, `43.57 MB` RSS).
+- **Sandbox Playwright / Screenshots:** `playwright_py` is **not installed** in the sandbox (no local FastAPI backend checkout), so full-host screenshots were **not** generated here. Real Windows CI UI evidence `.zip` artifacts:
+  - Run `51701545399` (`15f4d94`): `https://github.com/cpaul1988/SurveySync/actions/runs/51701545399/artifacts/17815428820` (`25.2 MB`)
+  - Run `51703905300` (`e5d0cec`): `https://github.com/cpaul1988/SurveySync/suites/139731467161/artifacts/17816132673`
 
-## Visual Inspection Artifacts (Download Required)
-The remote cloud browser cannot unpack `.zip` artifacts or preview them inline on GitHub; screenshots have **not** been visually inspected yet:
-- Run `51701545399` (`15f4d94`): `surveysync-ui-evidence` (ID `17815428820`, `25.2 MB`) — `https://github.com/cpaul1988/SurveySync/actions/runs/51701545399/artifacts/17815428820`
-- Run `51703905300` (`e5d0cec`): `surveysync-ui-evidence` (ID `17816132673`) — `https://github.com/cpaul1988/SurveySync/suites/139731467161/artifacts/17816132673`
+## Upstream Blocker: Pillow `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`)
+- Pillow `13.1.0` remains **`(unreleased)`** on PyPI (scheduled **January 2, 2027**, issue `#10276`); no `13.0.1` exists.
+- Full-repo GitHub code search for `ImageMath`: **0 matches**.
+- Security gates remain active; PR #30's temporary beta exception was **not** extended.
 
-## Pillow `13.1.0` Upgrade Procedure (When Published — Scheduled Jan 2, 2027)
-1. Confirm `pillow 13.1.0` (with `win_amd64` `cp312` binary wheel) is live on PyPI.
-2. Run `python scripts/check_pillow_update.py` to stage the Pillow-only `13.x` candidate, verify hashes via `uv pip compile --generate-hashes`, confirm the `win_amd64` `cp312` wheel, and validate `scripts/audit_locks.py` passes with zero exceptions.
-3. Apply the generated lockfile diff (`requirements.lock`, `requirements-dev.lock`) on a clean branch and remove PR #30's expired `beta_test_exception()` from `scripts/audit_locks.py`.
-4. Run full Windows CI (`Quality`, `UI Validation`, `Repair Acceptance`, `Remaining Audit Acceptance`, `Native Security`) — confirm **all green** with zero exceptions.
-5. Build the candidate unsigned Windows beta installer, record its SHA-256 checksum, verify the unsigned SmartScreen disclosure, and run CP & Ron's acceptance checklist before approving any merge or release.
-
-## Manual Acceptance Checklist (CP & Ron — Windows 11, GTX 1650 Max-Q)
-- [ ] Download and visually inspect `surveysync-ui-evidence` screenshots (`17815428820` or `17816132673`).
-- [ ] Fresh install + upgrade over existing SurveySync preserving `.fbs` projects, SQLite points, review history, appearance, `.paddleenv` models, and correction-learning data.
-- [ ] Test actual handwritten field books with Local OCR (cloud/Gemini disabled) — verify `Prepare Upload`, `Preview`, and `Local OCR` responsiveness and error messages.
-- [ ] Verify `Field book`, `Pipe map`, and `Review table` at maximized, `1366x768`, `1280x720`, `1110px`, and `820px` widths in light and dark themes (no overlap, drafts preserved, cancelled map jump preserves `#editPointId`).
-- [ ] Confirm survey accuracy spot-check: `03389` vs `3389` distinct, `3394` flagged `Check 3394`, missing dip `—`, zero dip `0`, `Undo suggestion` leaves handwritten evidence untouched.
-- [ ] Verify clean shutdown during background processing (no orphaned process on port `8765`).
-
-## Standing Guardrails
-- Development branches and PRs only; no direct pushes to `main`, PR merges, public releases, or auto-updates without explicit approval.
-- Local-first OCR/AI (Windows 11, GTX 1650 Max-Q 4GB VRAM); Gemini cloud integration inside SurveySync stays disabled unless explicitly approved.
-- Survey accuracy: 4-digit point IDs are NOT azimuths; preserve leading zeroes; never guess missing measurements or silently modify handwritten observations.
+## Exact Stopping Point & Next Steps
+1. **Upstream:** Wait for Pillow `13.1.0` (`win_amd64` `cp312` wheel) on PyPI, run `scripts/check_pillow_update.py`, apply lockfile updates, remove PR #30's expired `beta_test_exception()`, and verify all Windows CI workflows pass **green** without exceptions.
+2. **Hardware QA (CP & Ron — Windows 11, GTX 1650 Max-Q):** Download and inspect `surveysync-ui-evidence` screenshots, test fresh install + upgrade preservation (`.fbs`, SQLite, review history, appearance, `.paddleenv`, correction learning), test real handwritten field books with Local OCR, verify 3-view layout across desktop/1366x768/1280x720/1110px/820px in light/dark themes, and confirm clean port `8765` shutdown.
+3. **Authorization:** Only after green CI and hardware QA, explicitly approve merging PR #32 -> PR #30 -> `main` (and PR #33) and releasing the unsigned Windows beta with SHA-256 checksum and SmartScreen disclosure.
