@@ -37,6 +37,8 @@ def check(browser):
     ]
     rows[0]["pipes"][0]["connected_point_id"] = "3394"
     rows[0]["pipes"][0]["azimuth_deg"] = 3394
+    rows[0].update(easting=100, northing=100)
+    rows[-1].update(easting=200, northing=120)
     rows[-1]["pipes"][0]["connected_point_raw"] = "to 3389"
     for example in (rows[0], rows[-1]):
         example["pipes"][0]["material"] = "PYC"
@@ -217,6 +219,107 @@ def check(browser):
         frame.get_by_role("button", name="Try 3.65 in draft", exact=True).click()
         expect(f(".p-dip")).to_have_value("3.65")
         assert rows[0]["pipes"][0]["dip"] == 3.68
+        frame.get_by_role("button", name="Pipe map", exact=True).click()
+        expect(f(".rw-map svg line")).to_have_count(1)
+        expect(f(".evidence-pane")).to_be_hidden()
+        frame.get_by_role("button", name="Show handwriting", exact=True).click()
+        expect(f(".review-layout")).to_have_attribute("data-workspace", "book")
+        expect(f(".smart-ink")).to_be_visible()
+        frame.get_by_role("button", name="Review table", exact=True).click()
+        expect(f(".rw-table tbody tr")).to_have_count(2)
+        expect(f(".rw-table")).to_contain_text("3.65")
+        expect(f(".rw-edit")).to_contain_text("Unsaved changes")
+        frame.get_by_role("button", name="Pipe map", exact=True).click()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        f(".rw-links button[data-destination]").first.click()
+        expect(f("#editPointId")).to_have_value("3389")
+        expect(f(".p-dip")).to_have_value("3.65")
+        assert rows[0]["pipes"][0]["dip"] == 3.68
+        frame.get_by_role("button", name="Field book", exact=True).click()
+        expect(f(".evidence-pane")).to_be_visible()
+        evidence_dir = ROOT / "ui-evidence"
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        prev_vp = page.viewport_size
+        prev_page_theme = page.evaluate("document.documentElement.getAttribute('data-theme')")
+        prev_frame_theme = f("html").evaluate("el => el.getAttribute('data-theme')")
+
+        def capture_workspace(name, theme=None, viewport=None):
+            if viewport is not None:
+                page.set_viewport_size(viewport)
+            if theme is not None:
+                page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
+                f("html").evaluate("(el, t) => el.setAttribute('data-theme', t)", theme)
+            page.wait_for_timeout(150)
+            page.screenshot(path=str(evidence_dir / name), full_page=False)
+
+        try:
+            capture_workspace("workspace-fieldbook-1440x900-light.png", theme="light", viewport={"width": 1440, "height": 900})
+            capture_workspace("workspace-fieldbook-1440x900-dark.png", theme="dark")
+            frame.get_by_role("button", name="Pipe map", exact=True).click()
+            capture_workspace("workspace-pipemap-1440x900-light.png", theme="light")
+            capture_workspace("workspace-pipemap-1440x900-dark.png", theme="dark")
+            frame.get_by_role("button", name="Review table", exact=True).click()
+            capture_workspace("workspace-reviewtable-1440x900-light.png", theme="light")
+            capture_workspace("workspace-reviewtable-1440x900-dark.png", theme="dark")
+            frame.get_by_role("button", name="Field book", exact=True).click()
+            capture_workspace("workspace-combined-1366x768-light.png", theme="light", viewport={"width": 1366, "height": 768})
+            capture_workspace("workspace-combined-1280x720-light.png", theme="light", viewport={"width": 1280, "height": 720})
+            capture_workspace("workspace-combined-1280x720-dark.png", theme="dark")
+
+            def assert_in_viewport(locator, label):
+                expect(locator).to_be_visible()
+                box = locator.bounding_box()
+                assert box is not None and box["width"] > 0 and box["height"] > 0, f"{label} has empty box: {box}"
+                vp = page.viewport_size
+                tol = 2
+                assert box["x"] >= -tol, f"{label} clipped left: {box} in {vp}"
+                assert box["y"] >= -tol, f"{label} clipped top: {box} in {vp}"
+                assert box["x"] + box["width"] <= vp["width"] + tol, f"{label} clipped right: {box} in {vp}"
+                assert box["y"] + box["height"] <= vp["height"] + tol, f"{label} clipped bottom: {box} in {vp}"
+
+            for vp in ({"width": 1366, "height": 768}, {"width": 1280, "height": 720}):
+                page.set_viewport_size(vp)
+                page.wait_for_timeout(150)
+                frame.get_by_role("button", name="Field book", exact=True).click()
+                assert_in_viewport(f(".rw-bar"), f"rw-bar@{vp['width']}x{vp['height']}")
+                assert_in_viewport(f("[data-rw-maximize]"), f"maximize@{vp['width']}x{vp['height']}")
+                assert_in_viewport(f(".review-actions"), f"review-actions@{vp['width']}x{vp['height']}")
+                frame.get_by_role("button", name="Pipe map", exact=True).click()
+                assert_in_viewport(f(".rw-links"), f"rw-links@{vp['width']}x{vp['height']}")
+                frame.get_by_role("button", name="Field book", exact=True).click()
+
+            page.set_viewport_size({"width": 1280, "height": 720})
+            page.wait_for_timeout(150)
+            orig_notes = f("#editNotes").input_value()
+            try:
+                f("#editNotes").fill("TEMP-MAX-CHECK")
+                expect(f(".rw-dirty-flag")).to_be_visible()
+                f("[data-rw-maximize]").click()
+                expect(f("#modal.review-modal .modal-panel")).to_have_attribute("data-rw-maximized", "true")
+                expect(f("[data-rw-maximize]")).to_have_attribute("aria-pressed", "true")
+                capture_workspace("workspace-combined-1280x720-maximized-light.png", theme="light")
+                capture_workspace("workspace-combined-1280x720-maximized-dark.png", theme="dark")
+                frame.get_by_role("button", name="Pipe map", exact=True).click()
+                frame.get_by_role("button", name="Review table", exact=True).click()
+                frame.get_by_role("button", name="Field book", exact=True).click()
+                assert f("#editNotes").input_value() == "TEMP-MAX-CHECK"
+                f("[data-rw-maximize]").click()
+                expect(f("#modal.review-modal .modal-panel")).to_have_attribute("data-rw-maximized", "false")
+                expect(f("[data-rw-maximize]")).to_have_attribute("aria-pressed", "false")
+                assert f("#editNotes").input_value() == "TEMP-MAX-CHECK"
+            finally:
+                f("#editNotes").fill(orig_notes)
+        finally:
+            if prev_page_theme is not None:
+                page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", prev_page_theme)
+            else:
+                page.evaluate("document.documentElement.removeAttribute('data-theme')")
+            if prev_frame_theme is not None:
+                f("html").evaluate("(el, t) => el.setAttribute('data-theme', t)", prev_frame_theme)
+            else:
+                f("html").evaluate("el => el.removeAttribute('data-theme')")
+            if prev_vp:
+                page.set_viewport_size(prev_vp)
         frame.get_by_role("button", name="Undo suggestion").click()
         expect(f(".p-dip")).to_have_value("3.68")
         frame.get_by_role("button",name="Use PVC",exact=True).click()

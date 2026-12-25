@@ -367,10 +367,11 @@ window.fieldGuide = (() => {
   }
 
   function saved() { baseline = JSON.stringify(captureReviewDraft()); }
+  function isDirty() { return !!baseline && baseline !== JSON.stringify(captureReviewDraft()); }
   function canLeave() {
     if (!currentReviewPoint || !$('#modal.review-modal:not(.hidden) #editPointId')) return true;
     if (saving) return false;
-    return !baseline || baseline === JSON.stringify(captureReviewDraft()) ||
+    return !isDirty() ||
       confirm('Discard the unsaved changes to this structure?');
   }
   function lock() {
@@ -516,8 +517,9 @@ window.fieldGuide = (() => {
       if (id && id !== r.point_id && canLeave()) openResultReview(id);
     };
     show('');
+    const workspace = globalThis.reviewWorkspace?.mount(layout,r,rows,results,canLeave);
     const locate = zoomTools(ev);
-    globalThis.noteChecks.mount(r,results,ev,locate);
+    globalThis.noteChecks.mount(r,results,ev,locate && (region => { workspace?.showEvidence(); locate(region); }));
     $('#prevResultBtn').setAttribute('aria-label','Previous point');
     $('#nextResultBtn').setAttribute('aria-label','Next point');
     $('#acceptNext').disabled = !!state?.job?.running;
@@ -528,5 +530,5 @@ window.fieldGuide = (() => {
     }
   }
 
-  return {clearFilters,setupDashboard,render,begin,finish,error,importBusy,matches,counts,review,canLeave,lock,unlock,saved,advance,busy:()=>saving};
+  return {clearFilters,setupDashboard,render,begin,finish,error,importBusy,matches,counts,review,canLeave,lock,unlock,saved,isDirty,advance,busy:()=>saving};
 })();
