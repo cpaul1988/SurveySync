@@ -2,6 +2,7 @@
   'use strict';
 
   const preference = 'fbs-review-workspace';
+  const maximizePreference = 'fbs-review-maximized';
   const pageSize = 40;
   const names = { book: 'Field book', map: 'Pipe map', table: 'Review table' };
   const fields = [
@@ -39,6 +40,22 @@
     if (!Object.hasOwn(names, view)) return;
     try {
       root.localStorage?.setItem(preference, view);
+    } catch {
+      // Ignore storage denial/quota errors.
+    }
+  }
+
+  function preferredMaximized() {
+    try {
+      return root.localStorage?.getItem(maximizePreference) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  function saveMaximized(maximized) {
+    try {
+      root.localStorage?.setItem(maximizePreference, maximized ? 'true' : 'false');
     } catch {
       // Ignore storage denial/quota errors.
     }
@@ -307,6 +324,8 @@
     const resolve = neighborhood(scopeRows, current);
     const reviewed = scopeRows.filter(r => r?.review_state === 'ACCEPTED').length;
     const total = scopeRows.length;
+    const modalPanel = layout.closest?.('#modal.review-modal .modal-panel') || layout.closest?.('.modal-panel') || null;
+    let maximized = preferredMaximized();
 
     const bar = document.createElement('div');
     bar.className = 'rw-bar';
@@ -315,7 +334,8 @@
       Object.entries(names).map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="false">${esc(label)}</button>`).join('') +
       `</div><div class="rw-edit"><span data-status class="rw-saved-flag">Saved</span>` +
       `<span>${reviewed}/${total} reviewed</span>` +
-      `<progress max="${Math.max(total, 1)}" value="${reviewed}" aria-label="Reviewed structures"></progress></div>`;
+      `<progress max="${Math.max(total, 1)}" value="${reviewed}" aria-label="Reviewed structures"></progress>` +
+      `<button type="button" class="rw-max-btn" data-rw-maximize aria-pressed="false" aria-label="Maximize review workspace">Maximize</button></div>`;
 
     const mapPanel = document.createElement('section');
     mapPanel.className = 'rw-map';
@@ -346,6 +366,28 @@
       el.before(details);
       details.append(summary, el);
     });
+
+    const maxBtn = bar.querySelector('[data-rw-maximize]');
+
+    function applyMaximized(next) {
+      maximized = Boolean(next);
+      if (modalPanel) {
+        modalPanel.setAttribute('data-rw-maximized', maximized ? 'true' : 'false');
+        modalPanel.classList.toggle('rw-maximized', maximized);
+      }
+      if (maxBtn) {
+        maxBtn.setAttribute('aria-pressed', maximized ? 'true' : 'false');
+        maxBtn.textContent = maximized ? 'Restore' : 'Maximize';
+        maxBtn.setAttribute('aria-label', maximized ? 'Restore review workspace' : 'Maximize review workspace');
+      }
+    }
+
+    const onMaxClick = () => {
+      maximized = !maximized;
+      saveMaximized(maximized);
+      applyMaximized(maximized);
+    };
+    maxBtn?.addEventListener('click', onMaxClick);
 
     function navigate(targetId) {
       const targetKey = id(targetId);
@@ -392,7 +434,7 @@
       if (layout.getAttribute('data-workspace') === 'map') refreshMap();
       if (layout.getAttribute('data-workspace') === 'table') table.syncActive();
     };
-   let pendingTimer = null;
+    let pendingTimer = null;
     const onPipeClick = ev => {
       if (!ev.target?.closest?.('#addPipeBtn,.remove-pipe,.pipe-remove')) return;
       if (pendingTimer != null) clearTimeout(pendingTimer);
@@ -404,19 +446,27 @@
       if (pendingTimer != null) { clearTimeout(pendingTimer); pendingTimer = null; }
       layout.removeEventListener('input', onChange);
       layout.removeEventListener('click', onPipeClick);
+      maxBtn?.removeEventListener('click', onMaxClick);
       delete layout.__rwCleanup;
     };
 
+    applyMaximized(maximized);
     const initial = preferred();
     setView(initial);
     refreshMap();
     if (initial === 'map') layout.querySelector('#reviewImage')?.scrollIntoView?.({ block: 'center' });
 
-    return { showEvidence() { setView('book'); } };
+    return {
+      showEvidence() { setView('book'); },
+      setMaximized(next) {
+        saveMaximized(Boolean(next));
+        applyMaximized(next);
+      },
+    };
   }
 
   root.reviewWorkspace = {
-    preference, pageSize, names, fields, id, located, display, esc,
-    preferred, neighborhood, plot, cells, drawMap, makeTable, mount,
+    preference, maximizePreference, pageSize, names, fields, id, located, display, esc,
+    preferred, preferredMaximized, neighborhood, plot, cells, drawMap, makeTable, mount,
   };
 })(globalThis);
