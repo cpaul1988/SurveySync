@@ -67,3 +67,33 @@ class BetaAuditTests(unittest.TestCase):
              patch.object(audit, "datetime", wraps=datetime) as clock:
             clock.now.return_value = self.now
             self.assertEqual(audit.main(), 1)
+
+
+    def private_flags(self, **changes):
+        env = {
+            **self.env,
+            "GITHUB_REF": "refs/pull/34/merge",
+            "GITHUB_HEAD_REF": "test/surveysync10-ae241ea-private-20261224",
+            "GITHUB_BASE_REF": "feature/surveysync-10-workspace",
+            **changes,
+        }
+        with patch.dict(os.environ, env), patch.object(audit, "ROOT", self.root):
+            return audit.private_test_exception(self.pins, self.now)
+
+    def test_private_exception_only_on_encrypted_test_job(self):
+        expected = ["--ignore-vuln", "CVE-2026-137940"]
+        self.assertEqual(self.private_flags(), expected)
+        for key in self.env:
+            self.assertEqual(self.private_flags(**{key: "different"}), [])
+        for job in ("quality", "browser-ui-and-installer", "connected-desktop"):
+            self.assertEqual(self.private_flags(GITHUB_JOB=job), [])
+        for event in ("push", "workflow_dispatch", "pull_request_target"):
+            self.assertEqual(self.private_flags(GITHUB_EVENT_NAME=event), [])
+        self.pins.add("Pillow==13.0.1")
+        self.assertEqual(self.private_flags(), [])
+        self.pins.remove("Pillow==13.0.1")
+        self.release.write_text("9.5.4", encoding="utf-8")
+        self.assertEqual(self.private_flags(), [])
+        self.release.write_text("9.5.4-beta.4", encoding="utf-8")
+        self.now = datetime(2026, 12, 26, 6, tzinfo=timezone.utc)
+        self.assertEqual(self.private_flags(), [])
