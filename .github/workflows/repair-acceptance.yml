@@ -111,9 +111,14 @@ jobs:
           New-Item -ItemType Directory -Path $stage | Out-Null
           foreach ($file in $files) { Copy-Item -LiteralPath $file -Destination $stage }
           git rev-parse HEAD | Set-Content (Join-Path $stage 'tested-source.txt')
-          "name=SurveySync_${releaseId}_Verified_Installer" >> $env:GITHUB_OUTPUT
-          "path=$stage" >> $env:GITHUB_OUTPUT
-      - name: Preserve successfully tested installer only as an unpublished artifact
+          Copy-Item -LiteralPath 'security-evidence/installer/security-scan.json' -Destination $stage
+          $privateArtifact = Join-Path $env:RUNNER_TEMP 'SurveySync10_PRIVATE_TEST.encrypted'
+          python scripts/encrypt_private_candidate.py "$stage" "$privateArtifact"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $privateArtifact -PathType Leaf)) { throw 'Private installer encryption failed; do not upload anything.' }
+          Remove-Item -LiteralPath $stage -Recurse -Force
+          "name=SurveySync10_PRIVATE_TEST_ENCRYPTED" >> $env:GITHUB_OUTPUT
+          "path=$privateArtifact" >> $env:GITHUB_OUTPUT
+      - name: Preserve encrypted private test installer only (no public executable)
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.candidate.outputs.name }}
