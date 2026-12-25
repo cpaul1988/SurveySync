@@ -214,3 +214,131 @@ test('mount cleans up listeners, avoids duplicate callbacks or stale drafts, and
   assert.equal(statusWrites, 1, 'input event should fire exactly once');
   assert.equal(statusEl.textContent, 'Unsaved changes');
 });
+
+test('preferredMaximized persists toggle state, handles invalid or denied storage, and cleans up click listeners across remount', () => {
+  const store = new Map();
+  const storage = {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k, v) => { store.set(k, String(v)); },
+  };
+  const rwDefault = loadWorkspace({ storage });
+  assert.equal(rwDefault.maximizePreference, 'fbs-review-maximized');
+  assert.equal(rwDefault.preferredMaximized(), false);
+
+  store.set('fbs-review-maximized', 'true');
+  assert.equal(rwDefault.preferredMaximized(), true);
+
+  store.set('fbs-review-maximized', 'maybe');
+  assert.equal(rwDefault.preferredMaximized(), false);
+
+  const denied = loadWorkspace({
+    storage: {
+      getItem() { throw new Error('denied'); },
+      setItem() { throw new Error('denied'); },
+    },
+  });
+  assert.equal(denied.preferredMaximized(), false);
+
+  const classes = new Set();
+  const modalAttrs = new Map();
+  const modalPanel = {
+    setAttribute(k, v) { modalAttrs.set(k, String(v)); },
+    getAttribute(k) { return modalAttrs.get(k) ?? null; },
+    classList: {
+      toggle(name, force) {
+        if (force) classes.add(name);
+        else classes.delete(name);
+      },
+      contains(name) { return classes.has(name); },
+    },
+  };
+
+  const maxBtnListeners = new Set();
+  const maxBtn = {
+    textContent: 'Maximize',
+    attributes: new Map([['aria-pressed', 'false']]),
+    setAttribute(k, v) { this.attributes.set(k, String(v)); },
+    getAttribute(k) { return this.attributes.get(k) ?? null; },
+    addEventListener(type, fn) { if (type === 'click') maxBtnListeners.add(fn); },
+    removeEventListener(type, fn) { if (type === 'click') maxBtnListeners.delete(fn); },
+  };
+
+  function makeEl(tag = 'div') {
+    return {
+      tagName: tag.toUpperCase(),
+      className: '',
+      innerHTML: '',
+      textContent: '',
+      hidden: false,
+      value: '',
+      children: [],
+      attributes: new Map(),
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      getAttribute(k) { return this.attributes.get(k) ?? null; },
+      remove() {}, before() {}, after() {}, append() {}, prepend() {},
+      scrollIntoView() {}, focus() {}, closest() { return null; },
+      addEventListener() {}, removeEventListener() {},
+      querySelector(sel) {
+        if (sel === '[data-rw-maximize]') return maxBtn;
+        if (sel === '[data-status]') return { textContent: '', className: '' };
+        if (sel === '#editPointId') return { value: '03389' };
+        return null;
+      },
+      querySelectorAll() { return []; },
+    };
+  }
+
+  const layout = {
+    attributes: new Map(),
+    setAttribute(k, v) { this.attributes.set(k, String(v)); },
+    getAttribute(k) { return this.attributes.get(k) ?? null; },
+    closest(sel) { return sel.includes('.modal-panel') ? modalPanel : null; },
+    prepend() {}, append() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    addEventListener() {}, removeEventListener() {},
+  };
+
+  store.clear();
+  const ctx = {
+    document: { createElement: tag => makeEl(tag) },
+    localStorage: storage,
+    console,
+    fieldGuide: { isDirty: () => false, review() {} },
+    collectPipes: () => [],
+    setTimeout,
+    clearTimeout,
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(workspacePath, 'utf8'), ctx, { filename: 'review-workspace.js' });
+  const rw = ctx.reviewWorkspace;
+  const rows = [{ point_id: '03389', review_state: 'UNREVIEWED', pipes: [] }];
+
+  rw.mount(layout, rows[0], rows, rows, () => true);
+  assert.equal(modalPanel.getAttribute('data-rw-maximized'), 'false');
+  assert.equal(modalPanel.classList.contains('rw-maximized'), false);
+  assert.equal(maxBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(maxBtn.textContent, 'Maximize');
+  assert.equal(maxBtnListeners.size, 1);
+
+  for (const fn of [...maxBtnListeners]) fn();
+  assert.equal(store.get('fbs-review-maximized'), 'true');
+  assert.equal(modalPanel.getAttribute('data-rw-maximized'), 'true');
+  assert.equal(modalPanel.classList.contains('rw-maximized'), true);
+  assert.equal(maxBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(maxBtn.textContent, 'Restore');
+
+  rw.mount(layout, rows[0], rows, rows, () => true);
+  assert.equal(maxBtnListeners.size, 1, 'remount must remove previous maximize click listener');
+  assert.equal(modalPanel.getAttribute('data-rw-maximized'), 'true');
+  assert.equal(modalPanel.classList.contains('rw-maximized'), true);
+  assert.equal(maxBtn.textContent, 'Restore');
+
+  for (const fn of [...maxBtnListeners]) fn();
+  assert.equal(store.get('fbs-review-maximized'), 'false');
+  assert.equal(modalPanel.getAttribute('data-rw-maximized'), 'false');
+  assert.equal(modalPanel.classList.contains('rw-maximized'), false);
+  assert.equal(maxBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(maxBtn.textContent, 'Maximize');
+});
