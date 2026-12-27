@@ -266,7 +266,7 @@
             if (stale() || fingerprint !== JSON.stringify(draft()) || !container.isConnected) return paint();
             if (issue.comparison) {
               const img=$('#reviewImage');
-              if (!img?.complete || !img.naturalWidth || !img.closest('.original-mode')?.querySelector('.smart-ink')) {
+              if (!img?.complete || !img.naturalWidth || !img.getClientRects().length || !img.closest('.original-mode')?.querySelector('.smart-ink')) {
                 locate(issue.region);
                 toast('The original page must be visible. Check the image and try again.','info');
                 return;
@@ -291,5 +291,5 @@
     });
     paint();
   }
-  root.noteChecks = {build,inspect,scan,mount};
+  root.noteChecks = {build,inspect,scan,mount,destination};
 })(typeof window === 'undefined' ? globalThis : window);
