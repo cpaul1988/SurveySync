@@ -311,6 +311,123 @@
     return { syncActive, render };
   }
 
+  // This is a view of the existing review draft, not a new OCR run or save path.
+  const readingInputs = '#pipeEditors .p-dip, #pipeEditors .p-dia, #pipeEditors .p-mat, ' +
+    '#pipeEditors .p-to, #pipeEditors .p-az, #pipeEditors .p-leader';
+
+  function markReadingFields(form) {
+    if (!form) return;
+    form.querySelectorAll(readingInputs).forEach(input => {
+      const empty = input.value.trim() === '';
+      input.setAttribute('data-rw-empty', String(empty));
+      // A blank is an unknown/unrecorded value, not a zero or a required value.
+      input.placeholder = 'Not recorded';
+    });
+  }
+
+  function readingStatus(row, dirty) {
+    if (dirty) return 'Unsaved changes';
+    switch (row?.review_state) {
+      case 'ACCEPTED': return 'Accepted';
+      case 'REJECTED': return 'Rejected';
+      case 'EDITED': return 'Saved · review pending';
+      default: return 'Ready to review';
+    }
+  }
+
+  function makeNavigator(rows, current, canLeave, open) {
+    return targetId => {
+      const targetKey = id(targetId);
+      if (!targetKey || targetKey === id(current?.point_id) || typeof open !== 'function') return;
+      // Only navigate to a unique, eligible point; do not normalize away the stored ID.
+      const matches = rows.filter(r => id(r?.point_id) === targetKey);
+      if (matches.length !== 1 || (typeof canLeave === 'function' && !canLeave())) return;
+      open(matches[0].point_id);
+    };
+  }
+
+  function prepareReadingEditor(layout, current) {
+    const form = layout.querySelector('.review-form');
+    const evidence = layout.querySelector('.evidence-pane');
+    if (!form || form.querySelector('.rw-reading-head')) return;
+
+    const heading = document.createElement('header');
+    heading.className = 'rw-reading-head';
+    heading.innerHTML = '<h3 id="rwReadingTitle">Editable readings</h3>' +
+      '<p>Prefilled from the current result. Correct the values against the original page; blanks are not recorded.</p>';
+    // The original result can include previous human edits; never relabel those as new AI predictions.
+    form.setAttribute('role', 'region');
+    form.setAttribute('aria-labelledby', 'rwReadingTitle');
+    form.prepend(heading);
+
+    if (evidence && !evidence.querySelector('.rw-evidence-head')) {
+      const title = document.createElement('h3');
+      title.className = 'rw-evidence-head';
+      title.id = 'rwEvidenceTitle';
+      title.textContent = 'Original handwriting';
+      evidence.setAttribute('role', 'region');
+      evidence.setAttribute('aria-labelledby', title.id);
+      evidence.prepend(title);
+      // Keep the actual image above secondary relationship diagnostics.
+      const imageFrame = evidence.querySelector('.image-frame');
+      if (imageFrame) {
+        const relationshipInfo = ['.relationship-verdicts', '.relationship-legend', '.relationship-evidence-details']
+          .map(selector => evidence.querySelector(selector)).filter(Boolean);
+        imageFrame.after(...relationshipInfo);
+      }
+    }
+
+    const actions = form.querySelector('.review-actions');
+    const pipes = form.querySelector('#pipeEditors')?.parentElement;
+    const notes = form.querySelector('#editNotes')?.closest('label');
+    if (pipes && notes) pipes.after(notes);
+
+    // Keep field-level checks available without making the operator scroll through
+    // their entire diagnostic list before reaching the editable values.
+    const checks = form.querySelector('.note-checks');
+    if (notes && checks) notes.after(checks);
+
+    const details = document.createElement('details');
+    details.className = 'rw-details rw-reading-diagnostics';
+    const summary = document.createElement('summary');
+    const flags = Array.isArray(current?.qc_flags) ? current.qc_flags.length : 0;
+    summary.textContent = 'Evidence, confidence & QC details' + (flags ? ' · ' + flags + (flags === 1 ? ' flag' : ' flags') : '');
+    details.append(summary);
+    const diagnostics = [
+      form.querySelector(':scope > .review-summary'),
+      form.querySelector(':scope > .note-box[style]'),
+      form.querySelector(':scope > .factor-list'),
+      form.querySelector(':scope > .qc-list'),
+    ].filter(Boolean);
+    if (actions && diagnostics.length) {
+      actions.before(details);
+      details.append(...diagnostics);
+    }
+
+    // Keep the raw OCR observation immutable and separate from the fields the
+    // user edits. Full-page OCR can contain text belonging to other points.
+    const raw = evidence?.querySelector(':scope > details > .raw-ocr')?.closest('details');
+    if (actions && raw) {
+      raw.classList.add('rw-details');
+      raw.querySelector('summary').textContent = 'Raw OCR observation (read-only)';
+      actions.before(raw);
+    }
+
+    if (checks) {
+      const jump = document.createElement('button');
+      jump.type = 'button';
+      jump.className = 'btn subtle rw-check-jump';
+      jump.textContent = 'Review checks';
+      jump.onclick = () => {
+        checks.scrollIntoView({block:'start'});
+        checks.setAttribute('tabindex', '-1');
+        checks.focus({preventScroll:true});
+      };
+      heading.append(jump);
+    }
+    markReadingFields(form);
+  }
+
   function mount(layout, current, rows, all, canLeave) {
     if (!layout || typeof document === 'undefined') return null;
     if (typeof layout.__rwCleanup === 'function') layout.__rwCleanup();
@@ -389,13 +506,7 @@
     };
     maxBtn?.addEventListener('click', onMaxClick);
 
-    function navigate(targetId) {
-      const targetKey = id(targetId);
-      if (!targetKey || !eligible.has(targetKey) || targetKey === id(current?.point_id)) return;
-      if (typeof canLeave === 'function' && !canLeave()) return;
-      const match = list.find(r => id(r?.point_id) === targetKey);
-      if (match && typeof root.fieldGuide?.review === 'function') root.fieldGuide.review(match.point_id);
-    }
+    const navigate = makeNavigator(list, current, canLeave, root.openResultReview);
 
     function focusField(selector) { layout.querySelector(`.pipe-card ${selector}`)?.focus?.(); }
     function currentPipes() { return typeof root.collectPipes === 'function' ? root.collectPipes() : (current?.pipes || []); }
@@ -405,8 +516,8 @@
       const dirty = !!root.fieldGuide?.isDirty?.();
       const status = bar.querySelector('[data-status]');
       if (status) {
-        status.textContent = dirty ? 'Unsaved changes' : 'Saved';
-        status.className = dirty ? 'rw-dirty-flag' : 'rw-saved-flag';
+        status.textContent = readingStatus(current, dirty);
+        status.className = dirty ? 'rw-dirty-flag' : current?.review_state === 'ACCEPTED' ? 'rw-saved-flag' : 'rw-ready-flag';
       }
     }
 
@@ -430,6 +541,7 @@
     });
 
     const onChange = () => {
+      markReadingFields(layout.querySelector('.review-form'));
       updateStatus();
       if (layout.getAttribute('data-workspace') === 'map') refreshMap();
       if (layout.getAttribute('data-workspace') === 'table') table.syncActive();
@@ -457,6 +569,7 @@
     if (initial === 'map') layout.querySelector('#reviewImage')?.scrollIntoView?.({ block: 'center' });
 
     return {
+      prepareReadings() { prepareReadingEditor(layout, current); },
       showEvidence() { setView('book'); },
       setMaximized(next) {
         saveMaximized(Boolean(next));
@@ -468,5 +581,6 @@
   root.reviewWorkspace = {
     preference, maximizePreference, pageSize, names, fields, id, located, display, esc,
     preferred, preferredMaximized, neighborhood, plot, cells, drawMap, makeTable, mount,
+    markReadingFields, readingStatus, makeNavigator, prepareReadingEditor,
   };
 })(globalThis);
