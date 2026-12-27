@@ -122,6 +122,11 @@
     const origin = el('editPointId') || el('manualPointId');
     const source = origin?.value.trim(), destination = input.value.trim();
     clearTimeout(requests.get(input));
+    requests.delete(input);
+    // Notify the sketch with numeric values from this same local lookup.
+    // Discard the previous bearing immediately, including when a field is cleared.
+    const announce = detail => input.dispatchEvent(new CustomEvent('survey-grid-reading', {bubbles:true, detail}));
+    announce(null);
     output.textContent = '';
     if (!source || !destination) return;
     const task = setTimeout(async () => {
@@ -129,8 +134,11 @@
         origin.value.trim() === source && input.value.trim() === destination;
       try {
         const r = await localCall('pipe-azimuth', {source, destination});
-        if (active()) output.textContent = 'Grid azimuth · ' + (r.status === 'calculated' ?
-          degrees(r.calculated_deg) + ' · ' + basisLabel(r.basis) : reasons[r.status] || 'Review');
+        if (active()) {
+          output.textContent = 'Grid azimuth · ' + (r.status === 'calculated' ?
+            degrees(r.calculated_deg) + ' · ' + basisLabel(r.basis) : reasons[r.status] || 'Review');
+          announce({source, destination, result:r});
+        }
       } catch { if (active()) output.textContent = 'Grid azimuth unavailable'; }
     }, 220);
     requests.set(input, task);
