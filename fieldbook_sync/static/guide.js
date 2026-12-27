@@ -520,6 +520,7 @@ window.fieldGuide = (() => {
     const workspace = globalThis.reviewWorkspace?.mount(layout,r,rows,results,canLeave);
     const locate = zoomTools(ev);
     globalThis.noteChecks.mount(r,results,ev,locate && (region => { workspace?.showEvidence(); locate(region); }));
+    workspace?.prepareReadings?.();
     $('#prevResultBtn').setAttribute('aria-label','Previous point');
     $('#nextResultBtn').setAttribute('aria-label','Next point');
     $('#acceptNext').disabled = !!state?.job?.running;
