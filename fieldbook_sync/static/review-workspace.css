@@ -570,3 +570,78 @@
     stroke: Canvas;
   }
 }
+
+/* Handwritten source and editable readings are the primary review surfaces. */
+.rw-evidence-head,
+.rw-reading-head h3 {
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 650;
+  margin: 0;
+  color: var(--text);
+}
+
+.rw-evidence-head {
+  margin-bottom: 8px;
+}
+
+.rw-reading-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  padding: 10px 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rw-reading-head p {
+  order: 3;
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.rw-reading-head .rw-check-jump {
+  margin-left: auto;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.rw-ready-flag {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.review-form [data-rw-empty="true"]:not(:focus):not(.smart-flag) {
+  border-style: dashed;
+}
+
+.review-form [data-rw-empty="true"]::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.rw-reading-diagnostics .review-summary {
+  margin-top: 8px;
+}
+
+/* Keep both primary panes usable on the common laptop widths. */
+@media (min-width: 1111px) {
+  #modal.review-modal .review-layout[data-workspace="book"] {
+    grid-template-columns: 132px minmax(0, 1.1fr) minmax(360px, 1fr);
+  }
+}
+
+@media (min-width: 821px) and (max-width: 1110px) {
+  #modal.review-modal .review-layout[data-workspace="book"] {
+    grid-template-columns: minmax(0, 1fr) minmax(330px, 1fr);
+  }
+}
+
+@media (min-width: 821px) {
+  #modal.review-modal .review-layout[data-workspace="book"] .image-frame {
+    height: clamp(250px, 54vh, 640px);
+  }
+}
