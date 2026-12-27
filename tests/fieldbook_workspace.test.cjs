@@ -8,13 +8,14 @@ const vm = require('node:vm');
 
 const workspacePath = path.join(__dirname, '..', 'fieldbook_sync', 'static', 'review-workspace.js');
 
-function loadWorkspace({ storage = null, destination = null } = {}) {
+function loadWorkspace({ storage = null, destination = null, document = null } = {}) {
   const ctx = {
     localStorage: storage,
     noteChecks: destination ? { destination } : undefined,
     console,
     setTimeout,
   };
+  if (document) ctx.document = document;
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(workspacePath, 'utf8'), ctx, { filename: 'review-workspace.js' });
@@ -341,4 +342,122 @@ test('preferredMaximized persists toggle state, handles invalid or denied storag
   assert.equal(modalPanel.classList.contains('rw-maximized'), false);
   assert.equal(maxBtn.getAttribute('aria-pressed'), 'false');
   assert.equal(maxBtn.textContent, 'Maximize');
+});
+
+test('reading labels mark only blank fields, preserve zero and exact values, and never populate guesses', () => {
+  const rw = loadWorkspace();
+  const inputs = ['', '0', '03389', '12', 'PVC', '130', '  '].map(value => ({
+    value, attributes: new Map(),
+    setAttribute(k,v) { this.attributes.set(k,v); },
+  }));
+  const form = { querySelectorAll() { return inputs; } };
+  rw.markReadingFields(form);
+  assert.deepEqual(inputs.map(i => i.attributes.get('data-rw-empty')), ['true','false','false','false','false','false','true']);
+  assert.deepEqual(inputs.map(i => i.value), ['', '0', '03389', '12', 'PVC', '130', '  ']);
+  assert.equal(inputs[0].placeholder, 'Not recorded');
+  inputs[0].value = '3.65';
+  rw.markReadingFields(form);
+  assert.equal(inputs[0].attributes.get('data-rw-empty'), 'false');
+  inputs[0].value = '';
+  rw.markReadingFields(form);
+  assert.equal(inputs[0].attributes.get('data-rw-empty'), 'true');
+});
+
+test('review status distinguishes unreviewed recognition from accepted and unsaved data', () => {
+  const rw = loadWorkspace();
+  assert.equal(rw.readingStatus({ review_state: 'UNREVIEWED' }, false), 'Ready to review');
+  assert.equal(rw.readingStatus({ review_state: 'EDITED' }, false), 'Saved · review pending');
+  assert.equal(rw.readingStatus({ review_state: 'ACCEPTED' }, false), 'Accepted');
+  assert.equal(rw.readingStatus({ review_state: 'ACCEPTED' }, true), 'Unsaved changes');
+  assert.equal(rw.readingStatus({ review_state: 'REJECTED' }, false), 'Rejected');
+});
+
+test('review navigation uses exact stored IDs and respects cancellation, filters and ambiguity', () => {
+  const rw = loadWorkspace();
+  const rows = [{point_id:'03389'}, {point_id:'mh-2'}, {point_id:'3392'}, {point_id:'3392'}];
+  const opened = [];
+  let allow = false;
+  let confirmations = 0;
+  const go = rw.makeNavigator(rows, rows[0], () => { confirmations++; return allow; }, point => opened.push(point));
+  go('MH-2');
+  assert.equal(confirmations,1);
+  assert.deepEqual(opened,[]);
+  allow = true;
+  go('MH-2');
+  assert.deepEqual(opened,['mh-2']);
+  go('03389');
+  go('3389');
+  go('3392');
+  assert.equal(confirmations,2);
+  assert.deepEqual(opened,['mh-2']);
+});
+
+test('handwriting layout moves existing controls and diagnostics without changing the draft or source', () => {
+  function el(name) {
+    return {
+      name, className: '', children: [], parentElement: null, attributes: new Map(),
+      queries: {}, inputList: [],
+      setAttribute(k,v) { this.attributes.set(k,v); },
+      classList: { add() {} },
+      querySelector(sel) {
+        if (sel === '.rw-reading-head' || sel === '.rw-evidence-head') {
+          return this.children.find(c => c.className === sel.slice(1)) || null;
+        }
+        return this.queries[sel] ?? null;
+      },
+      querySelectorAll() { return this.inputList; },
+      closest() { return this.parentElement; },
+      append(...nodes) { this.insert(this.children.length, nodes); },
+      prepend(...nodes) { this.insert(0,nodes); },
+      insert(i,nodes) {
+        for (const node of nodes) {
+          if (node.parentElement) {
+            const at = node.parentElement.children.indexOf(node);
+            node.parentElement.children.splice(at,1);
+            if (node.parentElement === this && at < i) i--;
+          }
+          node.parentElement = this;
+          this.children.splice(i++,0,node);
+        }
+      },
+      before(...nodes) {
+        this.parentElement.insert(this.parentElement.children.indexOf(this),nodes);
+      },
+      after(...nodes) {
+        this.parentElement.insert(this.parentElement.children.indexOf(this)+1,nodes);
+      },
+    };
+  }
+  const rw = loadWorkspace({ document: { createElement: el } });
+  const [layout, form, evidence, image, summary, sources, factors, qc, point, pipes, pipeInputs, notes, noteInput, checks, actions, raw, rawText, rawSummary] =
+    ['layout','form','evidence','image','summary','sources','factors','qc','point','pipes','pipeInputs','notes','noteInput','checks','actions','raw','rawText','rawSummary'].map(el);
+  noteInput.value = 'B.O.S. 10.22';
+  pipeInputs.value = '3.65';
+  rawText.textContent = 'DIP 3.68';
+  notes.append(noteInput);
+  pipes.append(pipeInputs);
+  raw.append(rawSummary,rawText);
+  evidence.append(image,raw);
+  form.append(summary,checks,sources,factors,qc,point,notes,pipes,actions);
+  layout.append(evidence,form);
+  layout.queries = {'.review-form':form,'.evidence-pane':evidence};
+  form.queries = {
+    '.review-actions':actions,'#pipeEditors':pipeInputs,'#editNotes':noteInput,'.note-checks':checks,
+    ':scope > .review-summary':summary,':scope > .note-box[style]':sources,
+    ':scope > .factor-list':factors,':scope > .qc-list':qc,
+  };
+  form.inputList = [pipeInputs];
+  raw.queries = {summary:rawSummary};
+  evidence.queries = {'.image-frame':image,':scope > details > .raw-ocr':rawText};
+  rw.prepareReadingEditor(layout,{qc_flags:['CHECK']});
+  assert.deepEqual(form.children.map(n => n.name), ['header','point','pipes','notes','checks','details','raw','actions']);
+  assert.deepEqual(form.querySelector('.rw-reading-head').children.map(n=>n.name),['button']);
+  assert.equal(rawSummary.textContent,'Raw OCR observation (read-only)');
+  assert.equal(pipeInputs.value,'3.65');
+  assert.equal(noteInput.value,'B.O.S. 10.22');
+  assert.equal(rawText.textContent,'DIP 3.68');
+  assert.equal(evidence.children[1],image);
+  assert.equal(form.children[5].children[0].textContent,'Evidence, confidence & QC details · 1 flag');
+  rw.prepareReadingEditor(layout,{});
+  assert.equal(form.children.filter(n=>n.className==='rw-reading-head').length,1);
 });
