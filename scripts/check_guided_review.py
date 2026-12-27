@@ -118,6 +118,10 @@ def check(browser):
                     {"source":"3389","destination":"3394"},
                     {"source":"3394","destination":"to 3389"},
                 ]
+                direction = json.loads(request.post_data)
+                if direction["source"] == "3389":
+                    return req.fulfill(json={"status":"calculated", "to_point":"3394",
+                                             "calculated_deg":78.690068, "basis":"projected_grid"})
                 return req.fulfill(json={"status":"unknown_crs"})
             if request.method in ("PUT", "POST"):
                 writes.append((path, request.method))
@@ -213,7 +217,7 @@ def check(browser):
         f("#reviewFirst").click()
         # The recognized data is prefilled and editable beside the untouched original.
         expect(f(".rw-evidence-head")).to_have_text("Original handwriting")
-        expect(f(".rw-reading-head h3")).to_have_text("Editable readings")
+        expect(f(".rw-reading-head h3")).to_have_text("Digital field book")
         expect(f(".rw-ready-flag")).to_have_text("Ready to review")
         expect(f("#reviewImage")).to_be_visible()
         expect(f("#editPointId")).to_have_value("3389")
@@ -229,6 +233,45 @@ def check(browser):
         )
         assert f(".evidence-pane").bounding_box()["x"] < f(".review-form").bounding_box()["x"]
         before_manual = list(writes)
+        # Use real draft inputs and the same local grid event as production.
+        expect(f(".fb-dial #editPointId")).to_have_value("3389")
+        expect(f(".fb-rim")).to_be_visible()
+        expect(f(".fb-ray")).to_have_count(0)  # "3394" is a point, never 3394 degrees.
+        expect(f(".fb-key")).to_contain_text("Check angle")
+        f(".p-az").fill("130")
+        expect(f(".fb-ray")).to_have_attribute("data-source", "written")
+        expect(f(".fb-key")).to_contain_text("130°")
+        line = f(".fb-stroke").first
+        assert float(line.get_attribute("x2")) > 130 and float(line.get_attribute("y2")) > 130
+        f(".p-to").fill("3394")
+        expect(f(".p-grid")).to_contain_text("78.6901°")
+        expect(f(".fb-ray")).to_have_attribute("data-source", "written")
+        f(".p-az").fill("")
+        expect(f(".fb-ray")).to_have_attribute("data-source", "grid")
+        expect(f(".p-az")).to_have_value("")
+        assert float(line.get_attribute("x2")) > 130 and float(line.get_attribute("y2")) < 130
+        f(".p-to").fill("")
+        expect(f(".fb-ray")).to_have_count(0)
+        f(".p-az").fill("0")
+        expect(line).to_have_attribute("x1", "130")
+        expect(line).to_have_attribute("y1", "73")
+        f("#addPipeBtn").click()
+        f(".p-az").nth(1).fill("270")
+        expect(f(".fb-ray")).to_have_count(2)
+        expect(f('.fb-ray[data-pipe-number="2"] .fb-stroke')).to_have_attribute("x2","24")
+        f('.fb-key button[data-pipe-number="1"]').click()
+        expect(f(".p-az").first).to_be_focused()
+        expect(f('.fb-ray[data-pipe-number="1"]')).to_have_attribute("data-active","true")
+        f(".p-az").first.fill("130")
+        f(".p-dip").nth(1).fill("4.75")
+        evidence_dir = ROOT / "ui-evidence"
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        f(".review-form").evaluate("el => { el.scrollTop = 0; }")
+        page.screenshot(path=str(evidence_dir / "digital-fieldbook-two-pipes.png"))
+        f(".remove-pipe").nth(1).click()
+        expect(f(".fb-ray")).to_have_count(1)
+        f(".p-az").fill("3394")
+        expect(f(".fb-ray")).to_have_count(0)
         f(".p-dip").fill("0")
         expect(f(".p-dip")).to_have_attribute("data-rw-empty", "false")
         expect(f(".rw-dirty-flag")).to_have_text("Unsaved changes")
