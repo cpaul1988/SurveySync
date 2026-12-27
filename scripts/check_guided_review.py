@@ -43,6 +43,8 @@ def check(browser):
     for example in (rows[0], rows[-1]):
         example["pipes"][0]["material"] = "PYC"
     rows[0]["pipes"][0]["dip"] = 3.68
+    rows[0]["notes"] = "Trapped; B.O.S. 10.22; T.O.W. 7.82."
+    rows[0]["evidence_records"][0]["ocr_text"] = "DIP 3.65 / 12 PVC"
     rows[0]["evidence_records"][0].update(
         matched_point_id="3389", relationship_status="supported", spatial_evidence_key="test-graph",
         pipes=[dict(material="PYC", dip=3.68, source_page_id="test", association_status="supported",
@@ -209,6 +211,41 @@ def check(browser):
         f('[data-question="Field-note checks"]').click()
         expect(f("#remainingCount")).to_contain_text("2 shown")
         f("#reviewFirst").click()
+        # The recognized data is prefilled and editable beside the untouched original.
+        expect(f(".rw-evidence-head")).to_have_text("Original handwriting")
+        expect(f(".rw-reading-head h3")).to_have_text("Editable readings")
+        expect(f(".rw-ready-flag")).to_have_text("Ready to review")
+        expect(f("#reviewImage")).to_be_visible()
+        expect(f("#editPointId")).to_have_value("3389")
+        expect(f(".p-dip")).to_have_value("3.68")
+        expect(f(".p-dia")).to_have_value("12")
+        expect(f(".p-mat")).to_have_value("PYC")
+        expect(f("#editNotes")).to_have_value("Trapped; B.O.S. 10.22; T.O.W. 7.82.")
+        expect(f(".p-to")).to_have_attribute("data-rw-empty", "true")
+        expect(f(".p-to")).to_have_attribute("placeholder", "Not recorded")
+        expect(f(".rw-reading-diagnostics")).to_have_js_property("open", False)
+        assert f("#pipeEditors").evaluate(
+            "el => !!(el.compareDocumentPosition(document.querySelector('.note-checks')) & Node.DOCUMENT_POSITION_FOLLOWING)"
+        )
+        assert f(".evidence-pane").bounding_box()["x"] < f(".review-form").bounding_box()["x"]
+        before_manual = list(writes)
+        f(".p-dip").fill("0")
+        expect(f(".p-dip")).to_have_attribute("data-rw-empty", "false")
+        expect(f(".rw-dirty-flag")).to_have_text("Unsaved changes")
+        f(".p-dip").fill("")
+        expect(f(".p-dip")).to_have_attribute("data-rw-empty", "true")
+        f(".p-dip").fill("3.68")
+        expect(f(".p-dip")).to_have_attribute("data-rw-empty", "false")
+        f(".p-to").fill("3394")
+        expect(f(".p-to")).to_have_value("3394")
+        expect(f(".p-to")).to_have_attribute("data-rw-empty", "false")
+        f(".p-to").fill("")
+        expect(f(".p-to")).to_have_attribute("data-rw-empty", "true")
+        expect(f(".rw-ready-flag")).to_have_text("Ready to review")
+        assert writes == before_manual and rows[0]["pipes"][0]["dip"] == 3.68
+        f(".review-form details").filter(has_text="Raw OCR observation (read-only)").locator("summary").click()
+        expect(f(".review-form .raw-ocr")).to_have_text("DIP 3.65 / 12 PVC")
+        f(".review-form details").filter(has_text="Raw OCR observation (read-only)").locator("summary").click()
         expect(f(".note-checks")).to_contain_text("outside the azimuth range")
         expect(f(".note-checks")).to_contain_text("3300, 3301")
         expect(f(".smart-pair")).to_contain_text("Current · 3.68")
