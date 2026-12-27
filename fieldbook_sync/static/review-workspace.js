@@ -540,6 +540,7 @@
       btn.addEventListener('click', () => setView(btn.getAttribute('data-view')));
     });
 
+    let sketch;
     const onChange = () => {
       markReadingFields(layout.querySelector('.review-form'));
       updateStatus();
@@ -559,6 +560,7 @@
       layout.removeEventListener('input', onChange);
       layout.removeEventListener('click', onPipeClick);
       maxBtn?.removeEventListener('click', onMaxClick);
+      sketch?.destroy();
       delete layout.__rwCleanup;
     };
 
@@ -569,7 +571,16 @@
     if (initial === 'map') layout.querySelector('#reviewImage')?.scrollIntoView?.({ block: 'center' });
 
     return {
-      prepareReadings() { prepareReadingEditor(layout, current); },
+      prepareReadings() {
+        prepareReadingEditor(layout, current);
+        const form = layout.querySelector('.review-form');
+        sketch = root.fieldBookSketch?.mount(form);
+        if (sketch) {
+          form.querySelector('#rwReadingTitle').textContent = 'Digital field book';
+          form.querySelector('.rw-reading-head p').textContent =
+            'Edit the point in the circle. Select a pipe number to correct its azimuth.';
+        }
+      },
       showEvidence() { setView('book'); },
       setMaximized(next) {
         saveMaximized(Boolean(next));
